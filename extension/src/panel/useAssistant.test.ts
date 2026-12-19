@@ -99,26 +99,32 @@ const FORM: SerializableForm = {
 
 /** Scriptable stand-in for the content script. */
 const bridge = {
-  fill: (): unknown | Promise<unknown> => ({ ok: true }),
+  fill: (_msg?: { fieldKey: string; value: unknown }): unknown | Promise<unknown> => ({ ok: true }),
   submits: 0,
+  /** Override GET_FORMS (e.g. to simulate dependent option changes). */
+  forms: undefined as undefined | (() => SerializableForm[]),
+  fills: [] as { fieldKey: string; value: unknown }[],
 }
 
 beforeEach(() => {
   bridge.fill = () => ({ ok: true })
   bridge.submits = 0
+  bridge.forms = undefined
+  bridge.fills = []
   ;(globalThis as unknown as { chrome: unknown }).chrome = {
     runtime: {},
     tabs: {
       query: (_q: unknown, cb: (tabs: { id: number }[]) => void) => cb([{ id: 1 }]),
-      sendMessage: (_id: number, msg: { type: string }, cb: (r: unknown) => void) => {
+      sendMessage: (_id: number, msg: { type: string; fieldKey?: string; value?: unknown }, cb: (r: unknown) => void) => {
         void (async () => {
           switch (msg.type) {
             case 'GET_FORMS':
-              return cb([FORM])
+              return cb(bridge.forms ? bridge.forms() : [FORM])
             case 'GET_VALUES':
               return cb([])
             case 'FILL_FIELD':
-              return cb(await bridge.fill())
+              bridge.fills.push({ fieldKey: msg.fieldKey ?? '', value: msg.value })
+              return cb(await bridge.fill({ fieldKey: msg.fieldKey ?? '', value: msg.value }))
             case 'SUBMIT_FORM':
               bridge.submits++
               return cb({ ok: true })
@@ -486,5 +492,110 @@ describe('typed answers (browsers without speech recognition)', () => {
     expect(result.current.micDenied).toBe(false)
     expect(result.current.speechSupported).toBe(true) // the typed box is shown by the UI for this state
     expect(tts().spoken.at(-1)).toMatch(/blocked/)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Phase 5: end-to-end interpretation integration
+// ---------------------------------------------------------------------------
+
+const OPTFORM: SerializableForm = {
+  id: 'f',
+  fields: [
+    {
+      key: 'country',
+      kind: 'select',
+      label: 'Country',
+      required: true,
+      options: [
+        { value: '', label: 'Select a country…' },
+        { value: 'CA', label: 'Canada' },
+        { value: 'US', label: 'United States' },
+      ],
+    },
+    {
+      key: 'province',
+      kind: 'select',
+      label: 'Province',
+      required: true,
+      options: [
+        { value: 'QC', label: 'Quebec' },
+        { value: 'ON', label: 'Ontario' },
+      ],
+    },
+    { key: 'nick', kind: 'text', label: 'Nickname', required: false, options: [] },
+  ],
+}
+
+const OPTFORM_US: SerializableForm = {
+  ...OPTFORM,
+  fields: OPTFORM.fields.map((f) =>
+    f.key === 'province'
+      ? {
+          ...f,
+          options: [
+            { value: 'NY', label: 'New York' },
+            { value: 'CA', label: 'California' },
+            { value: 'TX', label: 'Texas' },
+          ],
+        }
+      : f,
+  ),
+}
+
+describe('phase 5: interpretation integration', () => {
+  it('fills a multi-field utterance and auto-fills the later field', async () => {
+    bridge.forms = () => [OPTFORM]
+    const { result } = await startListening()
+    expect(result.current.currentField?.key).toBe('country')
+
+    await say('Canada, Quebec')
+    await finishSpeech() // confirm country
+    await finishSpeech() // announce nickname (province auto-filled silently)
+
+    const provinceFill = bridge.fills.find((f) => f.fieldKey === 'province')
+    expect(bridge.fills.find((f) => f.fieldKey === 'country')?.value).toBe('CA')
+    expect(provinceFill?.value).toBe('QC')
+    expect(result.current.progress.done).toBe(2)
+    expect(result.current.currentField?.key).toBe('nick')
+    expect(result.current.chat.some((c) => c.text.includes('Also filled Province: QC'))).toBe(true)
+  })
+
+  it('a correction for the previous field updates it and returns to the current position', async () => {
+    bridge.forms = () => [OPTFORM]
+    const { result } = await startListening()
+    await answer('Canada')
+    expect(result.current.currentField?.key).toBe('province')
+
+    await say('actually I meant the United States')
+    await finishSpeech() // confirm corrected country
+    await finishSpeech() // re-announce province
+
+    const countryFills = bridge.fills.filter((f) => f.fieldKey === 'country')
+    expect(countryFills.at(-1)?.value).toBe('US')
+    expect(result.current.progress.done).toBe(1)
+    expect(result.current.currentField?.key).toBe('province')
+    expect(tts().spoken.at(-1)).toMatch(/Province/)
+  })
+
+  it('refreshes dependent options after a fill (province follows country)', async () => {
+    let us = false
+    bridge.forms = () => [us ? OPTFORM_US : OPTFORM]
+    bridge.fill = (msg) => {
+      if (msg.fieldKey === 'country') us = true
+      return { ok: true }
+    }
+    const { result } = await startListening()
+
+    await answer('the United States')
+    expect(result.current.currentField?.key).toBe('province')
+
+    // "New York" only exists after the dependent refresh — without it this clarifies.
+    await say('New York')
+    await finishSpeech()
+    await finishSpeech()
+
+    expect(bridge.fills.find((f) => f.fieldKey === 'province')?.value).toBe('NY')
+    expect(result.current.progress.done).toBe(2)
   })
 })

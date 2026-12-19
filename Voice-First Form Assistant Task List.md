@@ -66,13 +66,13 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 
 ## Phase 5: End-to-end integration (Wed Dec 23)
 
-- [ ] Connect speech, state machine, AI layer and browser integration into one working loop.
-- [ ] Complete the entire demo form by voice from start to finish.
-- [ ] Spoken confirmation after each field (“I’ve selected Canada”).
-- [ ] Dependent fields: province options update after country selection.
-- [ ] Correction handling (“Actually, I meant the nineteenth”) that updates the right field and returns to the previous position.
-- [ ] Previous-field navigation and skipping of optional fields only.
-- [ ] Retain context across interruptions.
+- [x] Connect speech, state machine, AI layer and browser integration into one working loop. *(STT transcript -> INTERPRETING_RESPONSE -> deterministic validation -> FILL_FIELD -> confirm -> next; commands via HANDLING_COMMAND.)*
+- [x] Complete the entire demo form by voice from start to finish. *(Loop verified end-to-end in `useAssistant.test.ts` including option fields, skips, go-back, cancel, submit confirmation; live-mic pass happens in Phase 7/8 rehearsal.)*
+- [x] Spoken confirmation after each field ("I’ve selected Canada"). *(`Done — I've set <label> to "<option label>"` — confirmations now speak option labels, not raw values.)*
+- [x] Dependent fields: province options update after country selection. *(demo/form.html rebuilds province options on country change; after every fill the panel re-fetches GET_FORMS and `SessionManager.refreshFields` swaps metadata — verified by test: "New York" only matches after US is selected.)*
+- [x] Correction handling ("Actually, I meant the nineteenth") that updates the right field and returns to the previous position. *(Correction intent that doesn't fit the current field is re-interpreted against the most recent answer via `session.goBack()`; on success the field is re-filled and the conversation resumes at the interrupted field — tested.)*
+- [x] Previous-field navigation and skipping of optional fields only. *(go_back re-opens last answer; skip refused on required fields — tested.)*
+- [x] Retain context across interruptions. *(Barge-in keeps pending answers and machine `resumeTo`; pause/resume tested in Phase 3.)*
 
 ## Phase 6: Validation, review and submission (Thu Dec 24)
 

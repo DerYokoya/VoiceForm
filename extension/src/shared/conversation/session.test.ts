@@ -332,3 +332,36 @@ describe('goBack', () => {
     expect(s.goBack()?.key).toBe('name')
   })
 })
+
+describe('refreshFields (dependent options)', () => {
+  it('replaces field metadata while keeping progress by key', () => {
+    const s = started()
+    s.markFilled('name')
+    s.advancePast('name')
+
+    const updated = makeForm(['name', 'email', 'phone']).fields.map((f) => ({
+      ...f,
+      options: f.key === 'email' ? [{ value: 'a@b.c', label: 'A@B.C' }] : f.options,
+    }))
+    s.refreshFields(updated)
+
+    expect(s.fields[1].options).toHaveLength(1)
+    expect(s.progress).toEqual({ done: 1, total: 3 })
+    expect(s.nextField()?.key).toBe('email')
+  })
+
+  it('drops extras for fields that disappeared', () => {
+    const s = started(makeForm(['name', 'email', 'phone', 'extra']))
+    s.captureExtra('extra', 'x')
+    s.captureExtra('email', 'e@x.com')
+    s.refreshFields(makeForm(['name', 'email', 'phone']).fields)
+    expect(s.takeExtra('extra')).toBeUndefined()
+    expect(s.takeExtra('email')).toBe('e@x.com')
+  })
+
+  it('is a no-op when inactive', () => {
+    const s = new SessionManager()
+    s.refreshFields(makeForm().fields)
+    expect(s.fields).toHaveLength(0)
+  })
+})

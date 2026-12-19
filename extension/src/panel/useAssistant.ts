@@ -163,6 +163,16 @@ export function useAssistant() {
     return `Next question: ${field.label}${req}.${opts} Your answer?`
   }, [])
 
+  /** Human-readable answer for confirmations: option labels, not raw values. */
+  const describeAnswer = useCallback((field: SerializableField, pending: PendingAnswer): string => {
+    if (field.options.length > 0) {
+      const labelFor = (v: string) => field.options.find((o) => o.value === v)?.label ?? v
+      if (pending.values?.length) return pending.values.map(labelFor).join(', ')
+      return labelFor(pending.text)
+    }
+    return pending.text
+  }, [])
+
   const enter = useCallback(
     async (state: State) => {
       const runId = runIdRef.current
@@ -268,6 +278,47 @@ export function useAssistant() {
             return
           }
 
+          const usable = (i: Interpretation) =>
+            (i.intent === 'answer' || i.intent === 'correction') &&
+            !i.needsClarification &&
+            (i.value !== null || (i.values?.length ?? 0) > 0)
+
+          // Correction ("actually I meant ..."): if it doesn't work for the
+          // current field, try the most recently answered field instead —
+          // that is usually what the user is fixing.
+          if (interp.intent === 'correction' && !usable(interp)) {
+            const prev = session.goBack()
+            if (prev) {
+              const reinterp = await interpretUtterance(pending.text, prev, {
+                fields: [...session.fields],
+              })
+              if (!alive(runId)) return
+              if (usable(reinterp)) {
+                pending.field = prev
+                pending.text = reinterp.value ?? pending.text
+                if (reinterp.values) {
+                  pending.values = reinterp.values
+                  pending.text = reinterp.values.join(', ')
+                }
+                for (const extra of reinterp.additionalFields ?? []) {
+                  session.captureExtra(extra.key, extra.value)
+                }
+                go('INTERPRETATION_DONE')
+                return
+              }
+              const msg =
+                reinterp.clarification ??
+                `Sorry, I did not understand that for ${prev.label}. ${announceText(prev)}`
+              push('assistant', msg)
+              await speak(msg)
+              if (!alive(runId)) return
+              go('CLARIFY_NEEDED')
+              return
+            }
+            // No earlier answer to correct: fall through and treat it as an
+            // answer (or clarification) for the current field.
+          }
+
           if (
             interp.needsClarification ||
             (interp.intent !== 'answer' && interp.intent !== 'correction') ||
@@ -340,6 +391,19 @@ export function useAssistant() {
             if (res.ok) {
               s.markFilled(pending.field.key)
               setProgress(s.progress)
+              // Dependent fields: the page may have changed option lists
+              // (e.g. province options after choosing a country). Re-detect
+              // and refresh the session's field metadata.
+              try {
+                const forms = await send<SerializableForm[] | { error: string }>({ type: 'GET_FORMS' })
+                if (!alive(runId)) return
+                if (Array.isArray(forms)) {
+                  const updated = forms.find((f) => f.id === s.formId)
+                  if (updated) s.refreshFields(updated.fields)
+                }
+              } catch {
+                /* metadata refresh is best-effort */
+              }
               go('FILL_OK')
             } else {
               const msg = `Sorry, I couldn't fill ${pending.field.label}: ${res.error ?? 'unknown error'}. Please try again.`
@@ -359,8 +423,9 @@ export function useAssistant() {
         case 'CONFIRMING_FIELD': {
           const s = sessionRef.current
           const pending = lastPendingRef.current
+          const display = pending ? describeAnswer(pending.field, pending) : null
           const confirmMsg = pending
-            ? `Done — ${pending.field.label} is set to "${pending.text}".`
+            ? `Done — I've set ${pending.field.label} to "${display}".`
             : 'Done.'
           push('assistant', confirmMsg)
           await speak(confirmMsg)
@@ -459,7 +524,7 @@ export function useAssistant() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [alive, announceText, go, nextField, push, send, speak],
+    [alive, announceText, describeAnswer, go, nextField, push, send, speak],
   )
 
   /** Stop all speech I/O and invalidate any in-flight async work from the current run. */

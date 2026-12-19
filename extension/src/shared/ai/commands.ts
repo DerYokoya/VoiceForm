@@ -28,11 +28,17 @@ export function detectCommand(text: string): AssistantCommand | null {
 /** Leading correction markers: "actually I meant X", "sorry, the other one". */
 const CORRECTION_PREFIX = /^(actually|sorry[,\s]+|i mean|i meant|correction|make that|no[,.]? wait|wait[,\s]+no)\b[\s,]*/i
 
-/** Strip a leading correction marker; returns the remainder and whether one was found. */
+/** Strip leading correction markers (possibly several: "actually I meant X"). */
 export function stripCorrectionPrefix(text: string): { text: string; corrected: boolean } {
-  const m = text.trim().match(CORRECTION_PREFIX)
-  if (!m) return { text: text.trim(), corrected: false }
-  return { text: text.trim().slice(m[0].length).trim(), corrected: true }
+  let t = text.trim()
+  let corrected = false
+  for (;;) {
+    const m = t.match(CORRECTION_PREFIX)
+    if (!m) break
+    corrected = true
+    t = t.slice(m[0].length).trim()
+  }
+  return { text: t, corrected }
 }
 
 /** Yes/no interpretation for the submission confirmation step. */

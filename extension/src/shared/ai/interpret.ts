@@ -133,22 +133,21 @@ export function interpretLocally(
 
   const normalized = normalizeForField(text, field)
   if (!normalized) {
-    switch (field.kind) {
-      case 'email':
-        return clarify('I could not make out an email address. Please say it like "name at example dot com".')
-      case 'tel':
-        return clarify('I could not make out a phone number. Please say the digits.')
-      case 'date':
-        return clarify('I need a full date — the day, month and year. For example "March third nineteen ninety".')
-      case 'select':
-      case 'radio':
-      case 'checkbox': {
-        const opts = field.options.map((o) => o.label).join(', ')
-        return clarify(`I did not catch which option you meant. The choices are: ${opts}.`)
-      }
-      default:
-        return clarify(`Sorry, I did not understand that for ${field.label}. Could you say it another way?`)
-    }
+    // A correction that does not fit this field keeps its intent so the
+    // controller can retry it against the previously answered field.
+    const reason =
+      field.kind === 'email'
+        ? 'I could not make out an email address. Please say it like "name at example dot com".'
+        : field.kind === 'tel'
+          ? 'I could not make out a phone number. Please say the digits.'
+          : field.kind === 'date'
+            ? 'I need a full date — the day, month and year. For example "March third nineteen ninety".'
+            : field.kind === 'select' || field.kind === 'radio' || field.kind === 'checkbox'
+              ? `I did not catch which option you meant. The choices are: ${field.options.map((o) => o.label).join(', ')}.`
+              : `Sorry, I did not understand that for ${field.label}. Could you say it another way?`
+    const c = clarify(reason)
+    if (corrected) c.intent = 'correction'
+    return c
   }
 
   const interp = base(corrected ? 'correction' : 'answer', field.kind === 'text' || field.kind === 'textarea' ? 0.8 : 0.9)

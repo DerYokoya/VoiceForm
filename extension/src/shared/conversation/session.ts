@@ -154,6 +154,21 @@ export class SessionManager {
     return { done: this.filled.size + this.skipped.size, total: this._fields.length }
   }
 
+  /**
+   * Replace the field list mid-session (e.g. dependent options changed after a
+   * fill). Progress is tracked by key, so filled/skipped answers survive as
+   * long as the keys are stable; extras for vanished fields are dropped.
+   */
+  refreshFields(fields: SerializableField[]): void {
+    if (!this.isActive) return
+    this._fields = fields
+    const keys = new Set(fields.map((f) => f.key))
+    for (const key of [...this.extras.keys()]) {
+      if (!keys.has(key)) this.extras.delete(key)
+    }
+    if (this.index > fields.length) this.index = fields.length
+  }
+
   /** The next field that is neither filled nor skipped, or null when all are handled. */
   nextField(): SerializableField | null {
     while (this.index < this._fields.length) {

@@ -195,7 +195,7 @@ describe('commands', () => {
   })
 
   it('correction prefix strips and flags', () => {
-    expect(stripCorrectionPrefix('actually I meant X')).toEqual({ text: 'I meant X', corrected: true })
+    expect(stripCorrectionPrefix('actually I meant X')).toEqual({ text: 'X', corrected: true })
     expect(stripCorrectionPrefix('hello')).toEqual({ text: 'hello', corrected: false })
   })
 

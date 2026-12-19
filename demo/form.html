@@ -115,6 +115,30 @@
 
   <p id="status" role="status" aria-live="polite"></p>
   <script>
+    // Dependent field: province/state options follow the selected country.
+    const PROVINCES = {
+      CA: [['', 'Select a province…'], ['QC', 'Quebec'], ['ON', 'Ontario'], ['BC', 'British Columbia'], ['AB', 'Alberta']],
+      US: [['', 'Select a state…'], ['NY', 'New York'], ['CA', 'California'], ['TX', 'Texas'], ['FL', 'Florida']],
+      GB: [['', 'Select a country…'], ['ENG', 'England'], ['SCT', 'Scotland'], ['WLS', 'Wales'], ['NIR', 'Northern Ireland']],
+      FR: [['', 'Select a region…'], ['IDF', 'Île-de-France'], ['ARA', 'Auvergne-Rhône-Alpes'], ['NAQ', 'Nouvelle-Aquitaine'], ['OCC', 'Occitanie']],
+    }
+    const countryEl = document.getElementById('country')
+    const provinceEl = document.getElementById('province')
+    function refreshProvinces() {
+      const opts = PROVINCES[countryEl.value] || PROVINCES.CA
+      provinceEl.innerHTML = ''
+      for (const [value, label] of opts) {
+        const o = document.createElement('option')
+        o.value = value
+        o.textContent = label
+        provinceEl.appendChild(o)
+      }
+      if (provinceEl.value) provinceEl.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    countryEl.addEventListener('change', refreshProvinces)
+    refreshProvinces()
+  </script>
+  <script>
     document.getElementById('demo-form').addEventListener('submit', (e) => {
       e.preventDefault()
       const data = Object.fromEntries(new FormData(e.target))
