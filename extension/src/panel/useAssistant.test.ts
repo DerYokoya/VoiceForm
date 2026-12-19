@@ -1,0 +1,428 @@
+// @vitest-environment jsdom
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SerializableForm } from '../shared/browser/forms'
+
+/**
+ * Session-management tests for the controller hook, with fake speech I/O and a
+ * fake content-script bridge. No browser, microphone or network involved.
+ */
+
+const fakes = vi.hoisted(() => {
+  type TtsCb = { onStateChange?: (s: 'idle' | 'speaking' | 'paused') => void }
+  type SttCb = { onTranscript?: (t: string) => void; onStateChange?: (s: string, d?: string) => void }
+
+  class FakeTts {
+    static last: FakeTts
+    state: 'idle' | 'speaking' | 'paused' = 'idle'
+    spoken: string[] = []
+    private resolver: (() => void) | null = null
+    constructor(private cb: TtsCb) {
+      FakeTts.last = this
+    }
+    get isSpeaking() {
+      return this.state !== 'idle'
+    }
+    speak(text: string) {
+      this.stop()
+      this.spoken.push(text)
+      this.state = 'speaking'
+      this.cb.onStateChange?.('speaking')
+      return new Promise<void>((resolve) => {
+        this.resolver = resolve
+      })
+    }
+    /** Test helper: the current utterance finished playing. */
+    finish() {
+      const r = this.resolver
+      this.resolver = null
+      this.state = 'idle'
+      this.cb.onStateChange?.('idle')
+      r?.()
+    }
+    pause() {
+      if (this.state === 'speaking') {
+        this.state = 'paused'
+        this.cb.onStateChange?.('paused')
+      }
+    }
+    resume() {
+      if (this.state === 'paused') {
+        this.state = 'speaking'
+        this.cb.onStateChange?.('speaking')
+      }
+    }
+    stop() {
+      const was = this.state !== 'idle'
+      this.state = 'idle'
+      const r = this.resolver
+      this.resolver = null
+      if (was) this.cb.onStateChange?.('idle')
+      r?.()
+    }
+    setRate() {}
+  }
+
+  class FakeStt {
+    static last: FakeStt
+    starts = 0
+    aborts = 0
+    constructor(public cb: SttCb) {
+      FakeStt.last = this
+    }
+    start() {
+      this.starts++
+    }
+    stop() {}
+    abort() {
+      this.aborts++
+    }
+    dispose() {}
+  }
+
+  return { FakeTts, FakeStt }
+})
+
+vi.mock('../shared/speech/tts', () => ({ SpeechOutput: fakes.FakeTts }))
+vi.mock('../shared/speech/stt', () => ({ SpeechInput: fakes.FakeStt }))
+
+import { useAssistant } from './useAssistant'
+
+const FORM: SerializableForm = {
+  id: 'f',
+  fields: [
+    { key: 'name', kind: 'text', label: 'Full name', required: true, options: [] },
+    { key: 'nick', kind: 'text', label: 'Nickname', required: false, options: [] },
+    { key: 'email', kind: 'email', label: 'Email', required: true, options: [] },
+  ],
+}
+
+/** Scriptable stand-in for the content script. */
+const bridge = {
+  fill: (): unknown | Promise<unknown> => ({ ok: true }),
+  submits: 0,
+}
+
+beforeEach(() => {
+  bridge.fill = () => ({ ok: true })
+  bridge.submits = 0
+  ;(globalThis as unknown as { chrome: unknown }).chrome = {
+    runtime: {},
+    tabs: {
+      query: (_q: unknown, cb: (tabs: { id: number }[]) => void) => cb([{ id: 1 }]),
+      sendMessage: (_id: number, msg: { type: string }, cb: (r: unknown) => void) => {
+        void (async () => {
+          switch (msg.type) {
+            case 'GET_FORMS':
+              return cb([FORM])
+            case 'GET_VALUES':
+              return cb([])
+            case 'FILL_FIELD':
+              return cb(await bridge.fill())
+            case 'SUBMIT_FORM':
+              bridge.submits++
+              return cb({ ok: true })
+            default:
+              return cb({ ok: false })
+          }
+        })()
+      },
+    },
+  }
+})
+
+afterEach(() => {
+  delete (globalThis as unknown as { chrome?: unknown }).chrome
+})
+
+const tts = () => fakes.FakeTts.last
+const stt = () => fakes.FakeStt.last
+
+/** Let queued promise callbacks and React updates settle. */
+async function flush() {
+  await act(async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))
+  })
+}
+
+async function finishSpeech() {
+  await act(async () => {
+    tts().finish()
+  })
+  await flush()
+}
+
+async function say(text: string) {
+  await act(async () => {
+    stt().cb.onTranscript?.(text)
+  })
+  await flush()
+}
+
+/** Speak an answer, sit through the spoken confirmation and the next question, and land in LISTENING. */
+async function answer(text: string) {
+  await say(text)
+  await finishSpeech() // "Done — <field> is set to ..."
+  await finishSpeech() // next question
+}
+
+/** Start the assistant and get to LISTENING on the first field. */
+async function startListening() {
+  const hook = renderHook(() => useAssistant())
+  await act(async () => hook.result.current.start())
+  await flush()
+  expect(hook.result.current.machineState).toBe('ANNOUNCING_FIELD')
+  await finishSpeech()
+  expect(hook.result.current.machineState).toBe('LISTENING')
+  return hook
+}
+
+describe('start', () => {
+  it('detects the form, announces the first field, then listens', async () => {
+    const { result } = await startListening()
+    expect(result.current.currentField?.key).toBe('name')
+    expect(result.current.progress).toEqual({ done: 0, total: 3 })
+    expect(result.current.canPause).toBe(true)
+    expect(result.current.paused).toBe(false)
+    expect(stt().starts).toBe(1)
+  })
+})
+
+describe('pause and resume', () => {
+  it('while listening: silences the mic, ignores speech, and reopens the mic on resume', async () => {
+    const { result } = await startListening()
+
+    await act(async () => result.current.pause())
+    expect(result.current.paused).toBe(true)
+    expect(stt().aborts).toBeGreaterThan(0)
+    const startsBefore = stt().starts
+
+    await say('Jane Doe') // arrives during the pause
+    expect(result.current.machineState).toBe('LISTENING')
+    expect(result.current.chat.some((c) => c.role === 'user')).toBe(false)
+
+    await act(async () => result.current.resume())
+    expect(result.current.paused).toBe(false)
+    expect(result.current.machineState).toBe('LISTENING')
+    expect(stt().starts).toBe(startsBefore + 1)
+
+    await say('Jane Doe')
+    expect(result.current.machineState).toBe('CONFIRMING_FIELD') // answer accepted after resume
+    expect(result.current.progress.done).toBe(1)
+  })
+
+  it('while the assistant is speaking: pauses the speech and carries on after resume', async () => {
+    const hook = renderHook(() => useAssistant())
+    await act(async () => hook.result.current.start())
+    await flush()
+    expect(hook.result.current.machineState).toBe('ANNOUNCING_FIELD')
+
+    await act(async () => hook.result.current.pause())
+    expect(tts().state).toBe('paused')
+
+    await act(async () => hook.result.current.resume())
+    expect(tts().state).toBe('speaking')
+    expect(hook.result.current.machineState).toBe('ANNOUNCING_FIELD')
+
+    await finishSpeech()
+    expect(hook.result.current.machineState).toBe('LISTENING')
+  })
+
+  it('holds back a result that arrives mid-pause and applies it on resume', async () => {
+    let finishFill: (v: unknown) => void = () => {}
+    bridge.fill = () => new Promise((resolve) => (finishFill = resolve))
+
+    const { result } = await startListening()
+    await say('Jane Doe')
+    expect(result.current.machineState).toBe('FILLING_FIELD')
+
+    await act(async () => result.current.pause())
+    await act(async () => finishFill({ ok: true })) // page answers while paused
+    await flush()
+    expect(result.current.machineState).toBe('FILLING_FIELD') // machine has not advanced
+    expect(result.current.progress.done).toBe(1) // but the page was filled, so it is recorded
+
+    await act(async () => result.current.resume())
+    await flush()
+    expect(result.current.machineState).toBe('CONFIRMING_FIELD')
+    expect(result.current.progress.done).toBe(1)
+  })
+
+  it('does not start speaking during a pause; speaks after resume', async () => {
+    bridge.fill = () => ({ ok: false, error: 'page said no' })
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    const original = bridge.fill
+    bridge.fill = async () => {
+      await gate
+      return original()
+    }
+
+    const { result } = await startListening()
+    await say('Jane Doe')
+    await act(async () => result.current.pause())
+    const spokenBefore = tts().spoken.length
+
+    await act(async () => release()) // fill fails while paused -> wants to say "I couldn't fill..."
+    await flush()
+    expect(tts().spoken.length).toBe(spokenBefore) // nothing spoken during the pause
+
+    await act(async () => result.current.resume())
+    await flush()
+    expect(tts().spoken.at(-1)).toMatch(/couldn't fill Full name/)
+  })
+
+  it('pause is a no-op with no session, and resume is a no-op when not paused', async () => {
+    const { result } = renderHook(() => useAssistant())
+    expect(result.current.canPause).toBe(false)
+    await act(async () => result.current.pause())
+    expect(result.current.paused).toBe(false)
+    await act(async () => result.current.resume())
+    expect(result.current.paused).toBe(false)
+
+    await act(async () => result.current.start())
+    await flush()
+    await act(async () => result.current.resume()) // active, not paused
+    expect(result.current.paused).toBe(false)
+  })
+
+  it('the Mic button does nothing while paused', async () => {
+    const { result } = await startListening()
+    await act(async () => result.current.pause())
+    const starts = stt().starts
+    await act(async () => result.current.toggleListen())
+    expect(stt().starts).toBe(starts)
+  })
+})
+
+describe('cancel', () => {
+  it('stops speech and discards session data', async () => {
+    const { result } = await startListening()
+    await say('Jane Doe')
+    expect(result.current.progress.done).toBe(1)
+
+    await act(async () => result.current.cancel())
+    await flush()
+    expect(result.current.machineState).toBe('CANCELLED')
+    expect(result.current.currentField).toBeNull()
+    expect(result.current.canPause).toBe(false)
+    expect(result.current.progress).toEqual({ done: 0, total: 0 })
+    expect(stt().aborts).toBeGreaterThan(0)
+  })
+
+  it('works while paused and clears the pause', async () => {
+    const { result } = await startListening()
+    await act(async () => result.current.pause())
+    await act(async () => result.current.cancel())
+    await flush()
+    expect(result.current.machineState).toBe('CANCELLED')
+    expect(result.current.paused).toBe(false)
+  })
+
+  it('ignores speech after cancelling', async () => {
+    const { result } = await startListening()
+    await act(async () => result.current.cancel())
+    await flush()
+    const chatLen = result.current.chat.length
+    await say('Jane Doe')
+    expect(result.current.machineState).toBe('CANCELLED')
+    expect(result.current.chat.length).toBe(chatLen + 1) // only the echo of what was heard, no progress
+    expect(result.current.progress.done).toBe(0)
+  })
+
+  it('the spoken "cancel" command ends the session the same way', async () => {
+    const { result } = await startListening()
+    await say('cancel')
+    await flush()
+    expect(result.current.machineState).toBe('CANCELLED')
+    expect(result.current.currentField).toBeNull()
+    expect(stt().aborts).toBeGreaterThan(0)
+    expect(tts().spoken.at(-1)).toMatch(/Session cancelled/)
+  })
+
+  it('does nothing when there is nothing to cancel', async () => {
+    const { result } = renderHook(() => useAssistant())
+    await act(async () => result.current.cancel())
+    expect(result.current.machineState).toBe('IDLE')
+  })
+
+  it('never submits', async () => {
+    const { result } = await startListening()
+    await act(async () => result.current.cancel())
+    await flush()
+    expect(bridge.submits).toBe(0)
+  })
+})
+
+describe('clear session data', () => {
+  it('wipes the conversation, progress and machine, from any point', async () => {
+    const { result } = await startListening()
+    await say('Jane Doe')
+    expect(result.current.hasSessionData).toBe(true)
+
+    await act(async () => result.current.clearSession())
+    expect(result.current.machineState).toBe('IDLE')
+    expect(result.current.chat).toEqual([])
+    expect(result.current.progress).toEqual({ done: 0, total: 0 })
+    expect(result.current.currentField).toBeNull()
+    expect(result.current.paused).toBe(false)
+    expect(result.current.hasSessionData).toBe(false)
+  })
+
+  it('works while paused', async () => {
+    const { result } = await startListening()
+    await act(async () => result.current.pause())
+    await act(async () => result.current.clearSession())
+    expect(result.current.machineState).toBe('IDLE')
+    expect(result.current.paused).toBe(false)
+    expect(result.current.canPause).toBe(false)
+  })
+
+  it('a new session after clearing starts from scratch', async () => {
+    const { result } = await startListening()
+    await say('Jane Doe')
+    await act(async () => result.current.clearSession())
+
+    await act(async () => result.current.start())
+    await flush()
+    expect(result.current.progress).toEqual({ done: 0, total: 3 })
+    expect(result.current.currentField?.key).toBe('name')
+  })
+
+  it('is safe on an idle assistant', async () => {
+    const { result } = renderHook(() => useAssistant())
+    await act(async () => result.current.clearSession())
+    expect(result.current.machineState).toBe('IDLE')
+  })
+})
+
+describe('go back / skip keep progress accurate', () => {
+  it('skip advances progress for an optional field; required fields cannot be skipped', async () => {
+    const { result } = await startListening()
+    await answer('Jane Doe')
+    expect(result.current.currentField?.key).toBe('nick')
+
+    await say('skip')
+    expect(result.current.progress.done).toBe(2) // name filled + nick skipped
+    await finishSpeech() // re-announce: now "Email"
+    expect(result.current.currentField?.key).toBe('email')
+    expect(result.current.machineState).toBe('LISTENING')
+
+    await say('skip') // required: refused out loud, then asked again
+    expect(tts().spoken.at(-1)).toMatch(/Email is required/)
+    await finishSpeech() // the refusal
+    await finishSpeech() // re-announce
+    expect(result.current.currentField?.key).toBe('email')
+    expect(result.current.progress.done).toBe(2)
+  })
+
+  it('go back re-opens the previous answer and lowers the count', async () => {
+    const { result } = await startListening()
+    await answer('Jane Doe')
+    expect(result.current.progress.done).toBe(1)
+
+    await say('go back')
+    expect(result.current.progress.done).toBe(0)
+    expect(result.current.currentField?.key).toBe('name')
+  })
+})

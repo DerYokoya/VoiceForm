@@ -4,6 +4,7 @@ import type { FillResult, FillValue } from '../shared/browser/fill'
 import { SpeechInput, type SttState } from '../shared/speech/stt'
 import { SpeechOutput } from '../shared/speech/tts'
 import { ConversationMachine, type Event, type State } from '../shared/conversation/machine'
+import { SessionManager } from '../shared/conversation/session'
 import { validateAnswer } from '../shared/conversation/validate'
 import { interpretStub, interpretConfirmationStub, type Interpretation } from '../shared/conversation/stub'
 
@@ -51,14 +52,6 @@ export interface ChatEntry {
   text: string
 }
 
-interface Session {
-  form: SerializableForm
-  fields: SerializableField[]
-  filled: Set<string>
-  skipped: Set<string>
-  index: number
-}
-
 interface PendingAnswer {
   field: SerializableField
   text: string
@@ -83,8 +76,9 @@ export function useAssistant() {
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const [micDenied, setMicDenied] = useState(false)
   const [interim, setInterim] = useState('')
+  const [paused, setPaused] = useState(false)
 
-  const sessionRef = useRef<Session | null>(null)
+  const sessionRef = useRef(new SessionManager())
   const pendingAnswerRef = useRef<PendingAnswer | null>(null)
   const lastPendingRef = useRef<PendingAnswer | null>(null)
   const sttRef = useRef<SpeechInput | null>(null)
@@ -98,7 +92,21 @@ export function useAssistant() {
     setChat((c) => [...c, { id: ++entryId, role, text }])
   }, [])
 
+  /** Speak calls that arrived while paused, waiting to be released by resume (true) or cancel/clear (false). */
+  const pauseWaitersRef = useRef<((proceed: boolean) => void)[]>([])
+
+  const releasePauseWaiters = useCallback((proceed: boolean) => {
+    const waiters = pauseWaitersRef.current
+    pauseWaitersRef.current = []
+    for (const release of waiters) release(proceed)
+  }, [])
+
   const speak = useCallback(async (text: string) => {
+    // Never start speaking during a pause; wait for resume, or give up if the session ended.
+    if (sessionRef.current.isPaused) {
+      const proceed = await new Promise<boolean>((resolve) => pauseWaitersRef.current.push(resolve))
+      if (!proceed) return
+    }
     await ttsRef.current?.speak(text)
   }, [])
 
@@ -121,6 +129,11 @@ export function useAssistant() {
   /** Dispatch an event, update UI state, and run the entry side-effects for the new state. */
   const go = useCallback(
     (event: Event) => {
+      // While paused, hold events (e.g. a fill result arriving late) until resume.
+      if (sessionRef.current.isPaused) {
+        sessionRef.current.defer(event)
+        return
+      }
       const result = machineRef.current.dispatch(event)
       if (!result.ok) {
         console.warn('[vffa] invalid transition', machineRef.current.state, event)
@@ -134,16 +147,7 @@ export function useAssistant() {
     [],
   )
 
-  const nextField = useCallback((): SerializableField | null => {
-    const s = sessionRef.current
-    if (!s) return null
-    while (s.index < s.fields.length) {
-      const f = s.fields[s.index]
-      if (!s.filled.has(f.key) && !s.skipped.has(f.key)) return f
-      s.index++
-    }
-    return null
-  }, [])
+  const nextField = useCallback((): SerializableField | null => sessionRef.current.nextField(), [])
 
   const announceText = useCallback((field: SerializableField) => {
     const req = field.required ? ' (required)' : ''
@@ -172,14 +176,8 @@ export function useAssistant() {
               go('NO_FORM')
               return
             }
-            sessionRef.current = {
-              form,
-              fields: form.fields,
-              filled: new Set(),
-              skipped: new Set(),
-              index: 0,
-            }
-            setProgress({ done: 0, total: form.fields.length })
+            sessionRef.current.start(form)
+            setProgress(sessionRef.current.progress)
             push('system', `Found form "${form.id}" with ${form.fields.length} fields.`)
             go('FORM_FOUND')
           } catch (e) {
@@ -196,9 +194,8 @@ export function useAssistant() {
         }
 
         case 'ANNOUNCING_FIELD': {
-          const s = sessionRef.current
           const field = nextField()
-          if (!s || !field) {
+          if (!field) {
             go('ALL_FIELDS_DONE')
             return
           }
@@ -254,7 +251,7 @@ export function useAssistant() {
         case 'FILLING_FIELD': {
           const s = sessionRef.current
           const pending = lastPendingRef.current
-          if (!s || !pending) {
+          if (!s.isActive || !pending) {
             go('SPEECH_ERROR')
             return
           }
@@ -262,14 +259,14 @@ export function useAssistant() {
           try {
             const res = await send<FillResult>({
               type: 'FILL_FIELD',
-              formId: s.form.id,
+              formId: s.formId,
               fieldKey: pending.field.key,
               value,
             })
             if (!alive(runId)) return
             if (res.ok) {
-              s.filled.add(pending.field.key)
-              setProgress({ done: s.filled.size + s.skipped.size, total: s.fields.length })
+              s.markFilled(pending.field.key)
+              setProgress(s.progress)
               go('FILL_OK')
             } else {
               const msg = `Sorry, I couldn't fill ${pending.field.label}: ${res.error ?? 'unknown error'}. Please try again.`
@@ -296,17 +293,13 @@ export function useAssistant() {
           await speak(confirmMsg)
           if (!alive(runId)) return
           // Advance past the just-filled field before announcing the next.
-          if (s && pending) {
-            const idx = s.fields.findIndex((f) => f.key === pending.field.key)
-            if (idx >= s.index) s.index = idx + 1
-          }
+          if (pending) s.advancePast(pending.field.key)
           const hasMore = nextField() !== null
           go(hasMore ? 'CONFIRM_OK' : 'ALL_FIELDS_DONE')
           return
         }
 
         case 'REVIEWING_FORM': {
-          const s = sessionRef.current
           let values: FieldValue[] = []
           try {
             values = await send<FieldValue[]>({ type: 'GET_VALUES' })
@@ -341,7 +334,7 @@ export function useAssistant() {
           try {
             const res = await send<{ ok: boolean; error?: string }>({
               type: 'SUBMIT_FORM',
-              formId: s?.form.id ?? '',
+              formId: s.formId,
             })
             if (!alive(runId)) return
             if (res.ok) go('SUBMIT_OK')
@@ -358,6 +351,11 @@ export function useAssistant() {
         }
 
         case 'COMPLETED': {
+          // Privacy: nothing about the answers is kept once the form is submitted.
+          sessionRef.current.complete()
+          pendingAnswerRef.current = null
+          lastPendingRef.current = null
+          setProgress({ done: 0, total: 0 })
           const msg = 'The form was submitted. Thank you! You can close this panel or start a new session.'
           push('assistant', msg)
           await speak(msg)
@@ -365,11 +363,18 @@ export function useAssistant() {
         }
 
         case 'CANCELLED': {
-          push('system', 'Session cancelled. Values already filled remain in the form; nothing was submitted.')
+          // Session data was already discarded by cancel(); say so audibly as well as in the log.
+          const msg = 'Session cancelled. Values already filled remain in the form; nothing was submitted.'
+          push('system', msg)
+          await speak(msg)
           return
         }
 
         case 'ERROR': {
+          sessionRef.current.clear()
+          pendingAnswerRef.current = null
+          lastPendingRef.current = null
+          setProgress({ done: 0, total: 0 })
           const msg = 'Something went wrong. You can press Start to try again.'
           push('assistant', msg)
           await speak(msg)
@@ -384,31 +389,68 @@ export function useAssistant() {
     [alive, announceText, go, nextField, push, send, speak],
   )
 
+  /** Stop all speech I/O and invalidate any in-flight async work from the current run. */
+  const haltActivity = useCallback(() => {
+    runIdRef.current++
+    releasePauseWaiters(false)
+    sttRef.current?.abort()
+    ttsRef.current?.stop()
+    setTtsSpeaking(false)
+    setTtsPaused(false)
+    setInterim('')
+  }, [releasePauseWaiters])
+
+  /** Forget the answers held in memory for the current run. */
+  const dropPendingAnswers = useCallback(() => {
+    pendingAnswerRef.current = null
+    lastPendingRef.current = null
+  }, [])
+
+  /**
+   * Cancel: takes effect immediately, even while paused. Stops speech, discards
+   * session data and queued events, then moves the machine to CANCELLED.
+   * Values already written into the page stay there; nothing is submitted.
+   */
+  const cancel = useCallback(() => {
+    if (!machineRef.current.can('CANCEL')) return
+    haltActivity()
+    sessionRef.current.cancel() // drops data and queued events; also lifts the pause
+    dropPendingAnswers()
+    setPaused(false)
+    setProgress({ done: 0, total: 0 })
+    go('CANCEL')
+  }, [dropPendingAnswers, go, haltActivity])
+
+  /**
+   * Clear session information (spec §4.7): end whatever is running, wipe the
+   * session, the pending answers and the conversation log, and return to IDLE.
+   */
+  const clearSession = useCallback(() => {
+    haltActivity()
+    sessionRef.current.clear()
+    dropPendingAnswers()
+    machineRef.current.reset()
+    machineStateRef.current = 'IDLE'
+    setMachineState('IDLE')
+    setPaused(false)
+    setChat([])
+    setProgress({ done: 0, total: 0 })
+  }, [dropPendingAnswers, haltActivity])
+
   const runCommand = useCallback(
     async (command: NonNullable<Interpretation['command']>, field: SerializableField | null) => {
-      const machine = machineRef.current
-      const s = sessionRef.current
-      // Enter HANDLING_COMMAND (valid from LISTENING), then resolve.
-      if (!machine.can('USER_INTERRUPT')) return
-      machine.dispatch('USER_INTERRUPT')
-      machineStateRef.current = machine.state
-      setMachineState(machine.state)
-
-      const finish = (event: Event) => {
-        const r = machine.dispatch(event)
-        if (r.ok) {
-          machineStateRef.current = r.to
-          setMachineState(r.to)
-          void enter(r.to)
-        }
-      }
+      const runId = runIdRef.current
+      const session = sessionRef.current
+      // Enter HANDLING_COMMAND (valid from LISTENING and INTERPRETING_RESPONSE), then resolve.
+      if (!machineRef.current.can('USER_INTERRUPT')) return
+      go('USER_INTERRUPT')
 
       switch (command) {
         case 'cancel':
-          finish('CANCEL')
+          cancel()
           return
         case 'repeat':
-          finish('REANNOUNCE')
+          go('REANNOUNCE')
           return
         case 'list_options': {
           const opts = field?.options.length
@@ -416,7 +458,8 @@ export function useAssistant() {
             : 'There are no options for this field.'
           push('assistant', opts)
           await speak(opts)
-          finish('COMMAND_DONE')
+          if (!alive(runId)) return
+          go('COMMAND_DONE')
           return
         }
         case 'explain': {
@@ -425,50 +468,46 @@ export function useAssistant() {
             : 'I cannot explain this field.'
           push('assistant', msg)
           await speak(msg)
-          finish('COMMAND_DONE')
+          if (!alive(runId)) return
+          go('COMMAND_DONE')
           return
         }
         case 'go_back': {
-          if (s) {
+          if (session.isActive) {
             // Step back to the most recent answered field and re-ask it.
-            let i = s.index - 1
-            while (i >= 0 && !s.filled.has(s.fields[i].key)) i--
-            if (i >= 0) {
-              const key = s.fields[i].key
-              s.filled.delete(key)
-              s.index = i
-            } else {
-              push('system', 'There is no previous answer to change.')
-            }
+            if (session.goBack()) setProgress(session.progress)
+            else push('system', 'There is no previous answer to change.')
           }
-          finish('REANNOUNCE')
+          go('REANNOUNCE')
           return
         }
         case 'skip':
         case 'next': {
-          if (!s || !field) {
-            finish('COMMAND_DONE')
+          if (!session.isActive || !field) {
+            go('COMMAND_DONE')
             return
           }
           if (field.required) {
             const msg = `Sorry, ${field.label} is required — I can't skip it.`
             push('assistant', msg)
             await speak(msg)
+            if (!alive(runId)) return
           } else {
-            s.skipped.add(field.key)
-            s.index++
-            setProgress({ done: s.filled.size + s.skipped.size, total: s.fields.length })
+            session.skip(field.key)
+            setProgress(session.progress)
           }
-          finish('REANNOUNCE')
+          go('REANNOUNCE')
           return
         }
       }
     },
-    [enter, push, send, speak],
+    [alive, cancel, go, push, speak],
   )
 
   const handleTranscript = useCallback(
     async (text: string) => {
+      // Paused: the mic is off, but drop anything that was already in flight.
+      if (sessionRef.current.isPaused) return
       push('user', text)
       const state = machineStateRef.current
 
@@ -505,43 +544,53 @@ export function useAssistant() {
     [go, nextField, push, runCommand, speak],
   )
 
+  /** Start a new session. Anything left over from a previous run is discarded first. */
   const start = useCallback(() => {
-    runIdRef.current++
-    const runId = runIdRef.current
-    setChat([])
-    sessionRef.current = null
-    pendingAnswerRef.current = null
-    lastPendingRef.current = null
-    const machine = machineRef.current
-    // Walk back to IDLE (RESTART where valid, CANCEL otherwise), then START.
-    for (let i = 0; i < 4 && machine.state !== 'IDLE'; i++) {
-      if (!machine.dispatch('RESTART').ok) machine.dispatch('CANCEL')
-    }
-    machineStateRef.current = machine.state
-    setMachineState(machine.state)
+    clearSession()
     go('START')
-  }, [go])
+  }, [clearSession, go])
 
-  const cancel = useCallback(() => {
-    runIdRef.current++
-    sttRef.current?.abort()
-    ttsRef.current?.stop()
-    const r = machineRef.current.dispatch('CANCEL')
-    machineStateRef.current = machineRef.current.state
-    setMachineState(machineRef.current.state)
-    if (r.ok) void enter(machineRef.current.state)
-    push('system', 'Session cancelled.')
-  }, [enter, push])
-
+  /**
+   * Pause the session: silence the mic and speech, and hold back state-machine
+   * events until resume. Position, answers and the interrupted state are kept.
+   */
   const pause = useCallback(() => {
+    if (!sessionRef.current.pause()) return
+    setPaused(true)
+    sttRef.current?.abort() // discard any half-heard answer
+    setInterim('')
     ttsRef.current?.pause()
-    setTtsPaused(true)
-  }, [])
+    setTtsPaused(ttsRef.current?.isSpeaking ?? false)
+    push('system', 'Session paused.')
+  }, [push])
 
+  /** Resume the paused session exactly where it stopped. */
   const resume = useCallback(() => {
-    ttsRef.current?.resume()
-    setTtsPaused(false)
-  }, [])
+    const session = sessionRef.current
+    if (!session.resume()) return
+    setPaused(false)
+    push('system', 'Session resumed.')
+    const hadHeldSpeech = pauseWaitersRef.current.length > 0
+    releasePauseWaiters(true) // lets any speech that was held back during the pause go ahead
+
+    const tts = ttsRef.current
+    const wasSpeaking = tts?.isSpeaking ?? false
+    if (wasSpeaking) {
+      tts?.resume() // the interrupted announcement carries on and advances the machine itself
+      setTtsPaused(false)
+    }
+
+    const queued = session.takeDeferred()
+    if (queued.length > 0) {
+      for (const event of queued) go(event)
+      return
+    }
+    if (wasSpeaking || hadHeldSpeech) return // that flow reopens the mic itself when it finishes
+
+    // Nothing was speaking or queued: if we were waiting on the user, reopen the mic.
+    const st = machineStateRef.current
+    if (st === 'LISTENING' || st === 'AWAITING_SUBMISSION_CONFIRMATION') sttRef.current?.start()
+  }, [go, push, releasePauseWaiters])
 
   const stopSpeaking = useCallback(() => {
     ttsRef.current?.stop()
@@ -557,7 +606,7 @@ export function useAssistant() {
   /** Mic button: barge-in while the assistant announces a question; otherwise toggle listening. */
   const toggleListen = useCallback(() => {
     const stt = sttRef.current
-    if (!stt) return
+    if (!stt || sessionRef.current.isPaused) return
     const st = machineStateRef.current
     if (st === 'ANNOUNCING_FIELD' && ttsRef.current?.isSpeaking) {
       ttsRef.current.stop()
@@ -601,14 +650,25 @@ export function useAssistant() {
       submitTranscript: (text: string) => void handleTranscript(text),
       getState: () => machineStateRef.current,
     }
+    const session = sessionRef.current
     return () => {
+      // Panel closed: stop everything and keep nothing.
+      runIdRef.current++
+      pauseWaitersRef.current.forEach((release) => release(false))
+      pauseWaitersRef.current = []
       stt.dispose()
       tts.stop()
+      session.clear()
+      pendingAnswerRef.current = null
+      lastPendingRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const currentField = sessionRef.current ? nextField() : null
+  const session = sessionRef.current
+  const currentField = session.isActive ? session.nextField() : null
+  const canPause = session.isActive
+  const hasSessionData = chat.length > 0 || session.hasData
 
   return {
     phase,
@@ -622,10 +682,14 @@ export function useAssistant() {
     progress,
     micDenied,
     currentField,
+    paused,
+    canPause,
+    hasSessionData,
     start,
     cancel,
     pause,
     resume,
+    clearSession,
     stopSpeaking,
     changeRate,
     toggleListen,

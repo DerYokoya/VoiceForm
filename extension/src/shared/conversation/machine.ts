@@ -224,7 +224,10 @@ export class ConversationMachine {
     }
 
     const enteringCommand = to === 'HANDLING_COMMAND'
-    if (enteringCommand && RESUMABLE.has(from)) this.resumeTo = from
+    // Resume where we left off if that state can be re-entered safely; otherwise
+    // fall back to re-announcing the field. Never keep a stale value from an
+    // earlier command.
+    if (enteringCommand) this.resumeTo = RESUMABLE.has(from) ? from : 'ANNOUNCING_FIELD'
 
     this.current = to
     this.history.push({ from, event, to })

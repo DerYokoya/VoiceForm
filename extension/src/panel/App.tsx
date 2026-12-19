@@ -38,10 +38,10 @@ export default function App() {
 
       {/* Status: text + icon, never color alone */}
       <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-4 py-2 text-sm">
-        <span aria-hidden="true">{a.sttState === 'listening' ? '🎙' : a.ttsSpeaking ? '🔊' : '○'}</span>
+        <span aria-hidden="true">{a.paused ? '⏸' : a.sttState === 'listening' ? '🎙' : a.ttsSpeaking ? '🔊' : '○'}</span>
         <span role="status" aria-live="polite" className="font-medium">
-          {PHASE_LABEL[a.phase]}
-          {a.sttState === 'listening' ? ` — ${STT_LABEL[a.sttState]}` : ''}
+          {a.paused ? 'Paused — press Resume to continue' : PHASE_LABEL[a.phase]}
+          {!a.paused && a.sttState === 'listening' ? ` — ${STT_LABEL[a.sttState]}` : ''}
         </span>
         {a.progress.total > 0 && (
           <span className="ml-auto text-xs text-gray-600">
@@ -140,7 +140,7 @@ export default function App() {
 
           <button
             onClick={a.toggleListen}
-            disabled={!active || busy}
+            disabled={!active || busy || a.paused}
             aria-pressed={a.sttState === 'listening'}
             aria-label={a.sttState === 'listening' ? 'Stop listening' : 'Start listening'}
             className={`rounded-lg px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 ${
@@ -153,12 +153,13 @@ export default function App() {
           </button>
 
           <button
-            onClick={a.ttsPaused ? a.resume : a.pause}
-            disabled={!a.ttsSpeaking && !a.ttsPaused}
-            aria-label={a.ttsPaused ? 'Resume speech' : 'Pause speech'}
+            onClick={a.paused ? a.resume : a.pause}
+            disabled={!a.canPause}
+            aria-pressed={a.paused}
+            aria-label={a.paused ? 'Resume session' : 'Pause session'}
             className="rounded-lg bg-gray-200 px-3 py-2 text-sm text-gray-800 hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 disabled:opacity-40"
           >
-            {a.ttsPaused ? 'Resume' : 'Pause'}
+            {a.paused ? 'Resume' : 'Pause'}
           </button>
 
           <button
@@ -184,6 +185,17 @@ export default function App() {
               <option value={1.5}>1.5×</option>
             </select>
           </label>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button
+            onClick={a.clearSession}
+            disabled={!a.hasSessionData}
+            aria-label="Clear session data: ends the session and erases the conversation and answers held by this panel"
+            className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-400 disabled:opacity-40"
+          >
+            Clear session data
+          </button>
+          <span className="text-xs text-gray-500">Answers already typed into the page are not removed.</span>
         </div>
         <p className="mt-2 text-xs text-gray-500">
           Tip: while the assistant is speaking, pressing Mic interrupts it and starts listening.

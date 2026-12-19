@@ -48,8 +48,8 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 - [x] Implement the state machine with the proposed states: IDLE, DETECTING\_FORM, ANALYZING\_FORM, ANNOUNCING\_FIELD, LISTENING, INTERPRETING\_RESPONSE, VALIDATING\_RESPONSE, FILLING\_FIELD, CONFIRMING\_FIELD, HANDLING\_COMMAND, REVIEWING\_FORM, AWAITING\_SUBMISSION\_CONFIRMATION, SUBMITTING, COMPLETED, CANCELLED, ERROR. *(src/shared/conversation/machine.ts — table-driven, 24 events, HANDLING_COMMAND resumes prior state; verified via node smoke test.)*
 - [x] Define the events: user response, interruption, validation failure, browser event, speech error, cancellation. *(26 events in machine.ts, each spec cause mapped in the header comment.)*
 - [x] Guided loop with stubbed interpretation: announce field, listen, fill, confirm, next. *(useAssistant now runs on ConversationMachine; verified live via CDP: invalid email → re-ask, skip optional, bad date → re-ask, go-back → previous answer, cancel → CANCELLED. `interpretStub` in shared/conversation/stub.ts is the Phase 4 swap point.)*
-- [ ] Unit tests for state transitions, including invalid transitions.
-- [ ] Session management: start, pause, resume, cancel, clear session data.
+- [x] Unit tests for state transitions, including invalid transitions. *(`npm test` in `extension/`. `machine.test.ts` checks all 432 state/event pairs against an independently written table of the 57 valid transitions; every other pair must be rejected with state and history unchanged. Also covers submission safety (SUBMITTING only via SUBMIT_CONFIRMED), CANCEL, command resume and reset. Found and fixed a stale `resumeTo` bug.)*
+- [x] Session management: start, pause, resume, cancel, clear session data. *(`shared/conversation/session.ts` (`SessionManager`) owns the lifecycle and the data; `useAssistant` wires it up. Pause silences mic and speech and holds machine events until resume; cancel works while paused and discards answers and queued events; "Clear session data" button wipes log, progress and state. Tests: `session.test.ts`, `useAssistant.test.ts`.)*
 
 ## Phase 4: AI interpretation (Tue Dec 22)
 

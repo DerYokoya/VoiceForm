@@ -1,0 +1,187 @@
+import type { SerializableField, SerializableForm } from '../browser/forms'
+import type { Event } from './machine'
+
+/**
+ * Form-completion session (spec §4.7, §5.3).
+ *
+ * Owns everything that belongs to one run of the assistant: the detected form,
+ * which fields are answered or skipped, and where we are in the list. It also
+ * owns the pause flag and any state-machine events that arrived while paused.
+ *
+ * Pure and framework-free so the lifecycle can be unit-tested. The conversation
+ * state machine (machine.ts) decides *what happens next*; this decides *whether
+ * the session is currently running* and holds the data that must be wiped when
+ * the session ends (privacy: no answers are kept after finish, cancel or clear).
+ *
+ * Lifecycle:
+ *
+ *   inactive --start--> active <--pause/resume--> paused
+ *                         |                         |
+ *                         +--cancel / complete------+--> cancelled | completed
+ *   any status --clear--> inactive
+ *
+ * `cancel` and `complete` discard the session data immediately; `clear` also
+ * resets the status so the next `start` begins from a blank slate.
+ */
+
+export type SessionStatus = 'inactive' | 'active' | 'paused' | 'cancelled' | 'completed'
+
+export interface SessionProgress {
+  done: number
+  total: number
+}
+
+export class SessionManager {
+  private _status: SessionStatus = 'inactive'
+  private _form: SerializableForm | null = null
+  private _fields: SerializableField[] = []
+  private filled = new Set<string>()
+  private skipped = new Set<string>()
+  private index = 0
+  private deferred: Event[] = []
+
+  // ---- lifecycle ---------------------------------------------------------
+
+  get status(): SessionStatus {
+    return this._status
+  }
+
+  /** True while a session is running, whether or not it is paused. */
+  get isActive(): boolean {
+    return this._status === 'active' || this._status === 'paused'
+  }
+
+  get isPaused(): boolean {
+    return this._status === 'paused'
+  }
+
+  /** Begin a session for a detected form. Replaces any session already in progress. */
+  start(form: SerializableForm): void {
+    this.wipe()
+    this._form = form
+    this._fields = form.fields
+    this._status = 'active'
+  }
+
+  /** active -> paused. Returns false (no change) from any other status. */
+  pause(): boolean {
+    if (this._status !== 'active') return false
+    this._status = 'paused'
+    return true
+  }
+
+  /** paused -> active. Returns false (no change) from any other status. */
+  resume(): boolean {
+    if (this._status !== 'paused') return false
+    this._status = 'active'
+    return true
+  }
+
+  /** End the session at the user's request. Discards session data. */
+  cancel(): boolean {
+    if (!this.isActive) return false
+    this.wipe()
+    this._status = 'cancelled'
+    return true
+  }
+
+  /** End the session after a successful submission. Discards session data. */
+  complete(): boolean {
+    if (!this.isActive) return false
+    this.wipe()
+    this._status = 'completed'
+    return true
+  }
+
+  /** Discard everything and return to `inactive`, from any status. */
+  clear(): void {
+    this.wipe()
+    this._status = 'inactive'
+  }
+
+  /** True if the manager still holds form data (i.e. there is something to clear). */
+  get hasData(): boolean {
+    return this._form !== null || this.filled.size > 0 || this.skipped.size > 0 || this.deferred.length > 0
+  }
+
+  private wipe() {
+    this._form = null
+    this._fields = []
+    this.filled = new Set()
+    this.skipped = new Set()
+    this.index = 0
+    this.deferred = []
+  }
+
+  // ---- events that arrive while paused ----------------------------------
+
+  /** Hold a state-machine event until the session resumes. */
+  defer(event: Event): void {
+    this.deferred.push(event)
+  }
+
+  /** Take (and empty) the deferred events, oldest first. */
+  takeDeferred(): Event[] {
+    const events = this.deferred
+    this.deferred = []
+    return events
+  }
+
+  // ---- form + field tracking --------------------------------------------
+
+  get form(): SerializableForm | null {
+    return this._form
+  }
+
+  get formId(): string {
+    return this._form?.id ?? ''
+  }
+
+  get fields(): readonly SerializableField[] {
+    return this._fields
+  }
+
+  get progress(): SessionProgress {
+    return { done: this.filled.size + this.skipped.size, total: this._fields.length }
+  }
+
+  /** The next field that is neither filled nor skipped, or null when all are handled. */
+  nextField(): SerializableField | null {
+    while (this.index < this._fields.length) {
+      const f = this._fields[this.index]
+      if (!this.filled.has(f.key) && !this.skipped.has(f.key)) return f
+      this.index++
+    }
+    return null
+  }
+
+  markFilled(key: string): void {
+    this.filled.add(key)
+  }
+
+  /** Move the cursor past a field that was just answered. Never moves it backwards. */
+  advancePast(key: string): void {
+    const i = this._fields.findIndex((f) => f.key === key)
+    if (i >= this.index) this.index = i + 1
+  }
+
+  /** Skip the field at the cursor. The caller is responsible for refusing required fields. */
+  skip(key: string): void {
+    this.skipped.add(key)
+    this.index++
+  }
+
+  /**
+   * Step back to the most recent answered field and mark it unanswered so it is
+   * asked again. Returns that field, or null when there is no earlier answer.
+   */
+  goBack(): SerializableField | null {
+    let i = this.index - 1
+    while (i >= 0 && !this.filled.has(this._fields[i].key)) i--
+    if (i < 0) return null
+    const field = this._fields[i]
+    this.filled.delete(field.key)
+    this.index = i
+    return field
+  }
+}
