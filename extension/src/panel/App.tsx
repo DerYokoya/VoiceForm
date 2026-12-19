@@ -75,7 +75,8 @@ export default function App() {
       <header className="border-b border-gray-200 bg-white px-4 py-3">
         <h1 className="text-base font-semibold">Voice-First Form Assistant</h1>
         <p className="text-xs text-gray-500">
-          Your voice and form answers are processed by your browser and an AI service. Nothing is stored.
+          Your voice is transcribed by your browser and answers may be sent to an AI service to interpret them.
+          Nothing is stored — session data is erased when you finish or cancel.
         </p>
       </header>
 

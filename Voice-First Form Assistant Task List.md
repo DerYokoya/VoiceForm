@@ -76,14 +76,14 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 
 ## Phase 6: Validation, review and submission (Thu Dec 24)
 
-- [ ] Pre-submission check: required fields, invalid values, unanswered questions.
-- [ ] Read back answers and allow corrections during review.
-- [ ] Explicit spoken confirmation before submission; never submit automatically.
-- [ ] Test that submission cannot happen without confirmation.
-- [ ] Detect CAPTCHA, pause, inform the user and resume afterward (no solving or bypass).
-- [ ] Exclude password and authentication fields.
-- [ ] Privacy safeguards: no persistent storage, clear session data on finish or cancel, disclose external speech and AI processing in the UI.
-- [ ] Confirm no API key appears in extension code or the built bundle.
+- [x] Pre-submission check: required fields, invalid values, unanswered questions. *(`checkAnswers` in `validate.ts` re-validates every read-back DOM value; `REVIEWING_FORM` jumps back via `session.rewindTo` to the first bad field and re-asks it — tested for invalid email and missing required.)*
+- [x] Read back answers and allow corrections during review. *(GET_VALUES summary is spoken; "no"/"go back" during confirmation returns to review or re-asks the last field.)*
+- [x] Explicit spoken confirmation before submission; never submit automatically. *(`SUBMIT_CONFIRMED` is the only path to SUBMITTING; unclear replies re-ask.)*
+- [x] Test that submission cannot happen without confirmation. *(`useAssistant.test.ts`: gibberish and "no" leave `bridge.submits === 0`; only "yes" submits.)*
+- [ ] Detect CAPTCHA, pause, inform the user and resume afterward (no solving or bypass). *(Skipped per request.)*
+- [x] Exclude password and authentication fields. *(SKIP_INPUT_TYPES already drops `password`; `detect.ts` now also skips `autocomplete` credentials: current/new-password, one-time-code, username, cc-.)*
+- [x] Privacy safeguards: no persistent storage, clear session data on finish or cancel, disclose external speech and AI processing in the UI. *(No storage APIs used; `complete()`/`cancel()`/`clear()` wipe session + pending answers; header discloses browser STT/TTS and AI interpretation and states data is erased.)*
+- [x] Confirm no API key appears in extension code or the built bundle. *(LLM key lives only in `LLM_API_KEY` server env; grep of `src/` and `dist/` finds nothing.)*
 
 ## Phase 7: Testing and hardening (Fri Dec 25)
 

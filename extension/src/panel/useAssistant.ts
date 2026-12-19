@@ -5,7 +5,7 @@ import { SpeechInput, type SttState } from '../shared/speech/stt'
 import { SpeechOutput } from '../shared/speech/tts'
 import { ConversationMachine, type Event, type State } from '../shared/conversation/machine'
 import { SessionManager } from '../shared/conversation/session'
-import { validateAnswer } from '../shared/conversation/validate'
+import { checkAnswers, validateAnswer, type ReadBackValue } from '../shared/conversation/validate'
 import { interpretUtterance } from '../shared/ai/interpret'
 import { interpretYesNo } from '../shared/ai/commands'
 import type { Interpretation } from '../shared/ai/types'
@@ -60,12 +60,6 @@ interface PendingAnswer {
   text: string
   /** Normalized option values for multi-value (checkbox) answers. */
   values?: string[]
-}
-
-interface FieldValue {
-  key: string
-  label: string
-  value: string
 }
 
 let entryId = 0
@@ -438,13 +432,36 @@ export function useAssistant() {
         }
 
         case 'REVIEWING_FORM': {
-          let values: FieldValue[] = []
+          const s = sessionRef.current
+          let values: ReadBackValue[] = []
           try {
-            values = await send<FieldValue[]>({ type: 'GET_VALUES' })
+            values = await send<ReadBackValue[]>({ type: 'GET_VALUES' })
           } catch {
             /* read-back is best-effort */
           }
           if (!alive(runId)) return
+
+          // Pre-submission check: required fields present, values still valid.
+          // On any issue, jump back to the first bad field and re-ask it.
+          const issues = s.isActive ? checkAnswers(s.fields, values) : []
+          if (issues.length > 0 && s.isActive) {
+            const first = issues[0]
+            const target = s.rewindTo(first.key)
+            const more =
+              issues.length > 1
+                ? ` There ${issues.length - 1 === 1 ? 'is' : 'are'} ${issues.length - 1} more problem${issues.length - 1 === 1 ? '' : 's'}.`
+                : ''
+            const msg = `Before we submit, I found a problem: ${first.label} ${first.reason}.${more} Let's fix it.`
+            push('assistant', msg)
+            await speak(msg)
+            if (!alive(runId)) return
+            if (target) {
+              go('USER_INTERRUPT') // -> HANDLING_COMMAND
+              go('REANNOUNCE') // -> ANNOUNCING_FIELD, re-asks the bad field
+              return
+            }
+          }
+
           const answered = values.filter((v) => v.value.trim() !== '')
           const summary =
             answered.length > 0

@@ -211,6 +211,20 @@ export class SessionManager {
   }
 
   /**
+   * Jump straight back to a specific field (pre-submission fix). Clears its
+   * filled/skipped marks so it is asked again. Returns the field, or null.
+   */
+  rewindTo(key: string): SerializableField | null {
+    const i = this._fields.findIndex((f) => f.key === key)
+    if (i < 0) return null
+    this.filled.delete(key)
+    this.skipped.delete(key)
+    this.extras.delete(key)
+    this.index = i
+    return this._fields[i]
+  }
+
+  /**
    * Step back to the most recent answered field and mark it unanswered so it is
    * asked again. Returns that field, or null when there is no earlier answer.
    */

@@ -104,6 +104,8 @@ const bridge = {
   /** Override GET_FORMS (e.g. to simulate dependent option changes). */
   forms: undefined as undefined | (() => SerializableForm[]),
   fills: [] as { fieldKey: string; value: unknown }[],
+  /** Values returned by GET_VALUES (the "DOM" read-back at review time). */
+  values: [] as { key: string; label: string; value: string }[],
 }
 
 beforeEach(() => {
@@ -111,6 +113,7 @@ beforeEach(() => {
   bridge.submits = 0
   bridge.forms = undefined
   bridge.fills = []
+  bridge.values = []
   ;(globalThis as unknown as { chrome: unknown }).chrome = {
     runtime: {},
     tabs: {
@@ -121,7 +124,7 @@ beforeEach(() => {
             case 'GET_FORMS':
               return cb(bridge.forms ? bridge.forms() : [FORM])
             case 'GET_VALUES':
-              return cb([])
+              return cb(bridge.values)
             case 'FILL_FIELD':
               bridge.fills.push({ fieldKey: msg.fieldKey ?? '', value: msg.value })
               return cb(await bridge.fill({ fieldKey: msg.fieldKey ?? '', value: msg.value }))
@@ -582,7 +585,7 @@ describe('phase 5: interpretation integration', () => {
     let us = false
     bridge.forms = () => [us ? OPTFORM_US : OPTFORM]
     bridge.fill = (msg) => {
-      if (msg.fieldKey === 'country') us = true
+      if (msg?.fieldKey === 'country') us = true
       return { ok: true }
     }
     const { result } = await startListening()
@@ -597,5 +600,109 @@ describe('phase 5: interpretation integration', () => {
 
     expect(bridge.fills.find((f) => f.fieldKey === 'province')?.value).toBe('NY')
     expect(result.current.progress.done).toBe(2)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Phase 6: review, pre-submission check, explicit confirmation
+// ---------------------------------------------------------------------------
+
+const GOOD_VALUES = [
+  { key: 'name', label: 'Full name', value: 'Jane Doe' },
+  { key: 'nick', label: 'Nickname', value: '' },
+  { key: 'email', label: 'Email', value: 'jane@example.com' },
+]
+
+const BAD_VALUES = GOOD_VALUES.map((v) => (v.key === 'email' ? { ...v, value: 'not-an-email' } : v))
+
+/** Answer all three FORM fields and land in AWAITING_SUBMISSION_CONFIRMATION. */
+async function reachAwaiting() {
+  const hook = await startListening()
+  await answer('Jane Doe')
+  await say('skip') // optional nickname
+  await finishSpeech() // re-announce email
+  await answer('jane at example dot com')
+  await finishSpeech() // "Done — email"
+  await finishSpeech() // review summary (or pre-submission problem)
+  await finishSpeech() // awaiting prompt — only when review passed
+  return hook
+}
+
+describe('phase 6: review and submission', () => {
+  it('never submits without explicit confirmation', async () => {
+    bridge.values = GOOD_VALUES
+    const { result } = await reachAwaiting()
+    expect(result.current.machineState).toBe('AWAITING_SUBMISSION_CONFIRMATION')
+    expect(bridge.submits).toBe(0)
+
+    await say('what is the weather today') // unclear
+    await finishSpeech() // "I did not catch that"
+    expect(result.current.machineState).toBe('AWAITING_SUBMISSION_CONFIRMATION')
+    expect(bridge.submits).toBe(0)
+
+    await say('no') // reject -> back to review -> awaiting again
+    await finishSpeech() // review summary
+    await finishSpeech() // awaiting prompt
+    expect(result.current.machineState).toBe('AWAITING_SUBMISSION_CONFIRMATION')
+    expect(bridge.submits).toBe(0)
+
+    await say('yes')
+    await flush()
+    await finishSpeech() // "The form was submitted"
+    expect(result.current.machineState).toBe('COMPLETED')
+    expect(bridge.submits).toBe(1)
+  })
+
+  it('pre-submission check sends the user back to fix an invalid answer', async () => {
+    bridge.values = BAD_VALUES
+    const hook = renderHook(() => useAssistant())
+    await act(async () => hook.result.current.start())
+    await flush()
+    await finishSpeech() // announce name
+
+    await answer('Jane Doe')
+    await say('skip')
+    await finishSpeech() // announce email
+    await answer('jane at example dot com')
+    await finishSpeech() // "Done — email"
+    await finishSpeech() // pre-submission problem message
+
+    const { result } = hook
+    expect(result.current.chat.some((c) => c.text.includes('found a problem'))).toBe(true)
+    expect(result.current.chat.some((c) => c.text.includes('Email'))).toBe(true)
+    expect(result.current.currentField?.key).toBe('email') // re-asked, not skipped to review
+    expect(bridge.submits).toBe(0)
+
+    // Fix it: the DOM now reports a valid email, answer again, review passes.
+    bridge.values = GOOD_VALUES
+    await answer('jane at example dot com')
+    await finishSpeech()
+    await finishSpeech()
+    await finishSpeech()
+    expect(result.current.machineState).toBe('AWAITING_SUBMISSION_CONFIRMATION')
+
+    await say('yes')
+    await flush()
+    await finishSpeech()
+    expect(result.current.machineState).toBe('COMPLETED')
+    expect(bridge.submits).toBe(1)
+  })
+
+  it('a required field missing from the DOM is reported before submission', async () => {
+    bridge.values = GOOD_VALUES.filter((v) => v.key !== 'email')
+    const hook = renderHook(() => useAssistant())
+    await act(async () => hook.result.current.start())
+    await flush()
+    await finishSpeech()
+    await answer('Jane Doe')
+    await say('skip')
+    await finishSpeech()
+    await answer('jane at example dot com')
+    await finishSpeech() // done
+    await finishSpeech() // problem: Email required but empty
+
+    expect(hook.result.current.chat.some((c) => c.text.includes('required but has no answer'))).toBe(true)
+    expect(hook.result.current.currentField?.key).toBe('email')
+    expect(bridge.submits).toBe(0)
   })
 })

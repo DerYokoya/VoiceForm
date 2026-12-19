@@ -16,9 +16,14 @@ const FIELD_SELECTOR = 'input, select, textarea'
 
 type FillableElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
+/** Autocomplete tokens that mark authentication/credential fields — never filled. */
+const AUTH_AUTOCOMPLETE = /(?:^|\s)(?:current-password|new-password|one-time-code|cc-|username)(?:\s|$)/
+
 function isFillable(el: Element): el is FillableElement {
   if (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) return true
-  return el instanceof HTMLInputElement && !SKIP_INPUT_TYPES.has(el.type)
+  if (!(el instanceof HTMLInputElement) || SKIP_INPUT_TYPES.has(el.type)) return false
+  const autocomplete = el.getAttribute('autocomplete') ?? ''
+  return !AUTH_AUTOCOMPLETE.test(autocomplete)
 }
 
 function toKind(el: FillableElement): FieldKind {

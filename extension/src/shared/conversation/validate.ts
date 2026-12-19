@@ -41,3 +41,39 @@ export function validateAnswer(field: SerializableField, raw: string): Validatio
       return { ok: true }
   }
 }
+
+export interface AnswerIssue {
+  key: string
+  label: string
+  reason: string
+}
+
+export interface ReadBackValue {
+  key: string
+  label: string
+  value: string
+}
+
+/**
+ * Pre-submission check (spec §6): re-validate every read-back DOM value
+ * against its field. Required fields must be non-empty; non-empty values must
+ * still pass deterministic validation. Skipped optional fields are fine.
+ */
+export function checkAnswers(fields: readonly SerializableField[], values: ReadBackValue[]): AnswerIssue[] {
+  const byKey = new Map(values.map((v) => [v.key, v.value]))
+  const issues: AnswerIssue[] = []
+  for (const field of fields) {
+    const raw = (byKey.get(field.key) ?? '').trim()
+    if (!raw) {
+      if (field.required) {
+        issues.push({ key: field.key, label: field.label, reason: 'is required but has no answer' })
+      }
+      continue
+    }
+    const result = validateAnswer(field, raw)
+    if (!result.ok) {
+      issues.push({ key: field.key, label: field.label, reason: result.reason ?? 'invalid value' })
+    }
+  }
+  return issues
+}

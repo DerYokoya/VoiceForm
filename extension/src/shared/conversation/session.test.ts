@@ -365,3 +365,33 @@ describe('refreshFields (dependent options)', () => {
     expect(s.fields).toHaveLength(0)
   })
 })
+
+describe('rewindTo (pre-submission fix)', () => {
+  it('jumps back to a field and clears its marks', () => {
+    const s = started()
+    s.markFilled('name')
+    s.advancePast('name')
+    s.markFilled('email')
+    s.advancePast('email')
+    expect(s.nextField()?.key).toBe('phone')
+
+    const f = s.rewindTo('email')
+    expect(f?.key).toBe('email')
+    expect(s.progress.done).toBe(1) // only name still counts
+    expect(s.nextField()?.key).toBe('email')
+  })
+
+  it('also clears a skip mark and drops a captured extra', () => {
+    const s = started()
+    s.skip('name')
+    s.captureExtra('name', 'x')
+    s.rewindTo('name')
+    expect(s.nextField()?.key).toBe('name')
+    expect(s.takeExtra('name')).toBeUndefined()
+  })
+
+  it('returns null for unknown keys', () => {
+    const s = started()
+    expect(s.rewindTo('nope')).toBeNull()
+  })
+})
