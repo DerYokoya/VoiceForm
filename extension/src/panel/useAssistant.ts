@@ -6,7 +6,9 @@ import { SpeechOutput } from '../shared/speech/tts'
 import { ConversationMachine, type Event, type State } from '../shared/conversation/machine'
 import { SessionManager } from '../shared/conversation/session'
 import { validateAnswer } from '../shared/conversation/validate'
-import { interpretStub, interpretConfirmationStub, type Interpretation } from '../shared/conversation/stub'
+import { interpretUtterance } from '../shared/ai/interpret'
+import { interpretYesNo } from '../shared/ai/commands'
+import type { Interpretation } from '../shared/ai/types'
 
 export type AssistantPhase =
   | 'idle'
@@ -54,7 +56,10 @@ export interface ChatEntry {
 
 interface PendingAnswer {
   field: SerializableField
+  /** Raw transcript; replaced by the normalized value once interpreted. */
   text: string
+  /** Normalized option values for multi-value (checkbox) answers. */
+  values?: string[]
 }
 
 interface FieldValue {
@@ -194,6 +199,39 @@ export function useAssistant() {
         }
 
         case 'ANNOUNCING_FIELD': {
+          // Fill any answers the user already gave for upcoming fields
+          // (multi-field utterances like "Montreal, Quebec, Canada").
+          const session = sessionRef.current
+          for (;;) {
+            const upcoming = nextField()
+            if (!upcoming || !session.isActive) break
+            const extra = session.takeExtra(upcoming.key)
+            if (extra === undefined) break
+            const check = validateAnswer(upcoming, extra)
+            if (!check.ok) {
+              push('system', `Ignored an unreadable early answer for ${upcoming.label}.`)
+              continue
+            }
+            const extraValue: FillValue =
+              upcoming.kind === 'checkbox' ? extra.split(',') : extra
+            try {
+              const res = await send<FillResult>({
+                type: 'FILL_FIELD',
+                formId: session.formId,
+                fieldKey: upcoming.key,
+                value: extraValue,
+              })
+              if (!alive(runId)) return
+              if (res.ok) {
+                session.markFilled(upcoming.key)
+                session.advancePast(upcoming.key)
+                setProgress(session.progress)
+                push('system', `Also filled ${upcoming.label}: ${extra}.`)
+              }
+            } catch {
+              /* best-effort: the field will be asked normally if fill fails */
+            }
+          }
           const field = nextField()
           if (!field) {
             go('ALL_FIELDS_DONE')
@@ -219,11 +257,43 @@ export function useAssistant() {
             go('SPEECH_ERROR')
             return
           }
-          // STUB: Phase 4 replaces interpretStub with the LLM interpreter.
-          const interp = interpretStub(pending.text, pending.field)
+          const session = sessionRef.current
+          const interp = await interpretUtterance(pending.text, pending.field, {
+            fields: [...session.fields],
+          })
+          if (!alive(runId)) return
+
           if (interp.intent === 'command' && interp.command) {
             await runCommand(interp.command, pending.field)
             return
+          }
+
+          if (
+            interp.needsClarification ||
+            (interp.intent !== 'answer' && interp.intent !== 'correction') ||
+            (interp.value === null && !interp.values?.length)
+          ) {
+            const msg =
+              interp.clarification ??
+              interp.explanation ??
+              `Sorry, I did not understand that. ${announceText(pending.field)}`
+            push('assistant', msg)
+            await speak(msg)
+            if (!alive(runId)) return
+            go('CLARIFY_NEEDED')
+            return
+          }
+
+          // Answer or correction: keep the normalized value for validation/fill.
+          pending.text = interp.value ?? pending.text
+          if (interp.values) {
+            pending.values = interp.values
+            pending.text = interp.values.join(', ')
+          }
+          // Answers volunteered for later fields are stored, then auto-filled
+          // when the conversation reaches them.
+          for (const extra of interp.additionalFields ?? []) {
+            session.captureExtra(extra.key, extra.value)
           }
           go('INTERPRETATION_DONE')
           return
@@ -255,7 +325,10 @@ export function useAssistant() {
             go('SPEECH_ERROR')
             return
           }
-          const value: FillValue = pending.field.kind === 'checkbox' ? [pending.text] : pending.text
+          const value: FillValue =
+            pending.field.kind === 'checkbox'
+              ? (pending.values ?? pending.text.split(','))
+              : pending.text
           try {
             const res = await send<FillResult>({
               type: 'FILL_FIELD',
@@ -512,7 +585,7 @@ export function useAssistant() {
       const state = machineStateRef.current
 
       if (state === 'AWAITING_SUBMISSION_CONFIRMATION') {
-        const verdict = interpretConfirmationStub(text)
+        const verdict = interpretYesNo(text)
         if (verdict === 'confirm') go('SUBMIT_CONFIRMED')
         else if (verdict === 'reject') go('SUBMIT_REJECTED')
         else {
@@ -528,16 +601,9 @@ export function useAssistant() {
 
       const field = nextField()
       if (!field) return
-      const interp = interpretStub(text, field)
-
-      if (interp.intent === 'command' && interp.command) {
-        // Commands enter HANDLING_COMMAND from LISTENING (runCommand dispatches
-        // USER_INTERRUPT itself), then resolve via REANNOUNCE/COMMAND_DONE.
-        await runCommand(interp.command, field)
-        return
-      }
-
-      pendingAnswerRef.current = { field, text: interp.value ?? text }
+      // Interpretation (commands, normalization, clarification) happens in
+      // INTERPRETING_RESPONSE so the LLM path can be async.
+      pendingAnswerRef.current = { field, text }
       lastPendingRef.current = pendingAnswerRef.current
       go('USER_RESPONSE')
     },

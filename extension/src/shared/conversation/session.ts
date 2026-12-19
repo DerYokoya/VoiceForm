@@ -37,6 +37,8 @@ export class SessionManager {
   private _fields: SerializableField[] = []
   private filled = new Set<string>()
   private skipped = new Set<string>()
+  /** Answers volunteered early for later fields (multi-field utterances). */
+  private extras = new Map<string, string>()
   private index = 0
   private deferred: Event[] = []
 
@@ -101,7 +103,13 @@ export class SessionManager {
 
   /** True if the manager still holds form data (i.e. there is something to clear). */
   get hasData(): boolean {
-    return this._form !== null || this.filled.size > 0 || this.skipped.size > 0 || this.deferred.length > 0
+    return (
+      this._form !== null ||
+      this.filled.size > 0 ||
+      this.skipped.size > 0 ||
+      this.extras.size > 0 ||
+      this.deferred.length > 0
+    )
   }
 
   private wipe() {
@@ -109,6 +117,7 @@ export class SessionManager {
     this._fields = []
     this.filled = new Set()
     this.skipped = new Set()
+    this.extras = new Map()
     this.index = 0
     this.deferred = []
   }
@@ -153,6 +162,21 @@ export class SessionManager {
       this.index++
     }
     return null
+  }
+
+  /**
+   * Store an answer the user gave ahead of time for a later field
+   * ("Montreal, Quebec, Canada" while answering the city). First write wins.
+   */
+  captureExtra(key: string, value: string): void {
+    if (!this.extras.has(key)) this.extras.set(key, value)
+  }
+
+  /** Take (and forget) a captured extra answer for `key`, if any. */
+  takeExtra(key: string): string | undefined {
+    const v = this.extras.get(key)
+    if (v !== undefined) this.extras.delete(key)
+    return v
   }
 
   markFilled(key: string): void {

@@ -53,16 +53,16 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 
 ## Phase 4: AI interpretation (Tue Dec 22)
 
-- [ ] Design prompts and a strict JSON output schema: interpreted value, confidence, needs clarification, detected intent (answer, correction, command).
-- [ ] Send only the minimum context to the LLM (current field metadata and the user’s utterance).
-- [ ] Normalization: spoken dates to the field’s required format, spoken emails (“dory at example dot com”), spoken phone numbers.
-- [ ] Option matching for dropdowns, radios and checkboxes (“Canada”, “I’m unemployed”, “sports and music”).
-- [ ] Extract multi-field answers from one utterance (“Montreal, Quebec, Canada”) without inventing missing data.
-- [ ] Low confidence triggers a clarifying question, never a silent guess.
-- [ ] Keep validation deterministic: email format, date validity, option existence, required fields.
-- [ ] Command interpretation: go back, skip, repeat, explain, list options, next, cancel.
-- [ ] Field explanation (“I don’t understand this question”) that simplifies the label and description.
-- [ ] Test the interpretation layer on a table of sample utterances, including ambiguous and noisy ones.
+- [x] Design prompts and a strict JSON output schema: interpreted value, confidence, needs clarification, detected intent (answer, correction, command). *(`shared/ai/prompt.ts` + `server/api/interpret.ts` enforce the same `json_schema`; intents: answer/correction/command/unknown.)*
+- [x] Send only the minimum context to the LLM (current field metadata and the user’s utterance). *(Prompt carries current field + compact key/label/kind list of other fields + utterance; nothing else.)*
+- [x] Normalization: spoken dates to the field’s required format, spoken emails (“dory at example dot com”), spoken phone numbers. *(`shared/ai/normalize.ts`: month names, ordinals, "nineteen ninety" years, "at/dot" emails, spoken digits.)*
+- [x] Option matching for dropdowns, radios and checkboxes (“Canada”, “I’m unemployed”, “sports and music”). *(`shared/ai/options.ts`: token-set scoring, comma/"and" splitting for multi-select.)*
+- [x] Extract multi-field answers from one utterance (“Montreal, Quebec, Canada”) without inventing missing data. *(`extractAdditionalFields` only matches option-backed fields deterministically; extras auto-fill when reached via `SessionManager.captureExtra`.)*
+- [x] Low confidence triggers a clarifying question, never a silent guess. *(`needsClarification`/`CLARIFY_NEEDED` -> re-announce with a spoken question; unusable values become clarification.)*
+- [x] Keep validation deterministic: email format, date validity, option existence, required fields. *(`validate.ts` unchanged and still runs post-normalization; `postProcess` re-validates every answer.)*
+- [x] Command interpretation: go back, skip, repeat, explain, list options, next, cancel. *(`shared/ai/commands.ts`, ordered regexes; explain returns a simplified label/description.)*
+- [x] Field explanation (“I don’t understand this question”) that simplifies the label and description. *(Same command path; `explainField` builds a plain-language question + valid choices.)*
+- [x] Test the interpretation layer on a table of sample utterances, including ambiguous and noisy ones. *(`shared/ai/interpret.test.ts`: 66 tests — commands, fillers, spoken email/phone/date, option matching, corrections, multi-field, ambiguous and impossible values, LLM post-processing and fallback.)*
 
 ## Phase 5: End-to-end integration (Wed Dec 23)
 
