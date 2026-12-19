@@ -87,9 +87,9 @@ Rules:
 - For "explain" or confused users, write a one-sentence plain-language explanation of the field in "explanation".
 - Respond ONLY with JSON matching the schema.`
 
-export default async function handler(req: Request): Promise<Response> {
-  if (req.method !== 'POST') return Response.json({ error: 'POST only' }, { status: 405 })
-
+// Named export = Vercel Web API (fetch) signature. A default export returning
+// Response is ignored by @vercel/node and hangs the request.
+export async function POST(req: Request): Promise<Response> {
   const apiKey = process.env.LLM_API_KEY
   if (!apiKey) {
     // No provider configured: tell the client to use its local interpreter.
