@@ -1,0 +1,122 @@
+# Voice-First Form Assistant: Task List
+
+Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 2026, 3:00 am EST**. Today is Fri Dec 18, so about 8.5 days. Plan to **submit by the evening of Dec 26** and treat the last night as buffer.
+
+**Assumptions:** one to two people, Tier 1 features only, Chrome extension (Manifest V3) with React, TypeScript and Vite, browser speech APIs for speech-to-text and text-to-speech, and a small proxy to keep the LLM API key out of the extension.
+
+**Judging weights to keep in mind:** Technical Implementation 25%, Innovation and Creativity 25% (the page lists it twice, at 25% and 20%, so confirm in the rules), Functionality and Execution 20%, Presentation and Documentation 10%. A demo that works end to end matters more than the number of features.
+
+**Track:** AI for Accessibility.
+
+---
+
+## Phase 0: Decisions and setup (Fri Dec 18, today)
+
+- [ ] Confirm eligibility (students only) and read the full rules page, including whether the duplicate Innovation and Creativity criterion is a typo.
+- [ ] Register for the hackathon and start the Devpost project draft so the submission page is not a surprise later.
+- [ ] Create the repo with a README stub.
+- [ ] Scaffold the extension: Vite, React, TypeScript, Tailwind, Manifest V3, side panel or popup.
+- [ ] Verify the extension loads in Chrome and a content script runs on a test page.
+- [ ] Validate the stack choices: test Web Speech API recognition and speech synthesis in Chrome (accuracy on dates, numbers and email addresses).
+- [ ] Pick the LLM provider and set up a minimal proxy (serverless function or small Node server) holding the API key.
+- [ ] Decide the module layout: browser integration, UI, conversation controller, speech, AI interpretation, as in the spec.
+
+## Phase 1: Demo form and browser integration (Sat Dec 19)
+
+- [ ] Build the demonstration HTML form: full name, email, phone, date of birth, country, province, employment status (radio), interests (checkboxes), additional information (text area).
+- [ ] Include a few deliberately tricky cases: a missing label, a required field, a placeholder-only field.
+- [ ] Content script: detect forms and supported elements on the active page.
+- [ ] Extract metadata per field: label (label tag, aria-label, placeholder, fallback), type, required, options, description, validation constraints.
+- [ ] Define the internal field model (TypeScript types) shared by all layers.
+- [ ] Fill functions for text, email, tel, date, select, radio, checkbox and textarea.
+- [ ] Dispatch input and change events so frameworks pick up values.
+- [ ] Detect failed updates by reading the value back after filling.
+- [ ] Messaging between content script and extension UI.
+- [ ] Manual test: detect and fill every field in the demo form from the console or a debug button.
+
+## Phase 2: UI and speech layer (Sun Dec 20)
+
+- [ ] Assistant interface: conversation history, current field and status, form progress, microphone control, pause and cancel buttons.
+- [ ] Keyboard accessibility and screen-reader labels on every control.
+- [ ] Speech-to-text wrapper with listening, error and permission-denied states.
+- [ ] Text-to-speech wrapper with play, pause, stop and speed control.
+- [ ] Prevent listening while the assistant is speaking.
+- [ ] Handle microphone permission failures with a clear spoken and visual message.
+- [ ] Visual status indicators that are never the only source of information.
+
+## Phase 3: Conversation state machine (Mon Dec 21)
+
+- [ ] Implement the state machine with the proposed states: IDLE, DETECTING\_FORM, ANALYZING\_FORM, ANNOUNCING\_FIELD, LISTENING, INTERPRETING\_RESPONSE, VALIDATING\_RESPONSE, FILLING\_FIELD, CONFIRMING\_FIELD, HANDLING\_COMMAND, REVIEWING\_FORM, AWAITING\_SUBMISSION\_CONFIRMATION, SUBMITTING, COMPLETED, CANCELLED, ERROR.
+- [ ] Define the events: user response, interruption, validation failure, browser event, speech error, cancellation.
+- [ ] Guided loop with stubbed interpretation: announce field, listen, fill, confirm, next.
+- [ ] Unit tests for state transitions, including invalid transitions.
+- [ ] Session management: start, pause, resume, cancel, clear session data.
+
+## Phase 4: AI interpretation (Tue Dec 22)
+
+- [ ] Design prompts and a strict JSON output schema: interpreted value, confidence, needs clarification, detected intent (answer, correction, command).
+- [ ] Send only the minimum context to the LLM (current field metadata and the user’s utterance).
+- [ ] Normalization: spoken dates to the field’s required format, spoken emails (“dory at example dot com”), spoken phone numbers.
+- [ ] Option matching for dropdowns, radios and checkboxes (“Canada”, “I’m unemployed”, “sports and music”).
+- [ ] Extract multi-field answers from one utterance (“Montreal, Quebec, Canada”) without inventing missing data.
+- [ ] Low confidence triggers a clarifying question, never a silent guess.
+- [ ] Keep validation deterministic: email format, date validity, option existence, required fields.
+- [ ] Command interpretation: go back, skip, repeat, explain, list options, next, cancel.
+- [ ] Field explanation (“I don’t understand this question”) that simplifies the label and description.
+- [ ] Test the interpretation layer on a table of sample utterances, including ambiguous and noisy ones.
+
+## Phase 5: End-to-end integration (Wed Dec 23)
+
+- [ ] Connect speech, state machine, AI layer and browser integration into one working loop.
+- [ ] Complete the entire demo form by voice from start to finish.
+- [ ] Spoken confirmation after each field (“I’ve selected Canada”).
+- [ ] Dependent fields: province options update after country selection.
+- [ ] Correction handling (“Actually, I meant the nineteenth”) that updates the right field and returns to the previous position.
+- [ ] Previous-field navigation and skipping of optional fields only.
+- [ ] Retain context across interruptions.
+
+## Phase 6: Validation, review and submission (Thu Dec 24)
+
+- [ ] Pre-submission check: required fields, invalid values, unanswered questions.
+- [ ] Read back answers and allow corrections during review.
+- [ ] Explicit spoken confirmation before submission; never submit automatically.
+- [ ] Test that submission cannot happen without confirmation.
+- [ ] Detect CAPTCHA, pause, inform the user and resume afterward (no solving or bypass).
+- [ ] Exclude password and authentication fields.
+- [ ] Privacy safeguards: no persistent storage, clear session data on finish or cancel, disclose external speech and AI processing in the UI.
+- [ ] Confirm no API key appears in extension code or the built bundle.
+
+## Phase 7: Testing and hardening (Fri Dec 25)
+
+- [ ] Functional tests: detection, label extraction, filling, dropdowns, dates, corrections, skipping, required fields.
+- [ ] Conversational tests: ambiguous answers, interruptions, repeated questions, invalid answers, cancellation, speech-recognition failures.
+- [ ] Accessibility tests: keyboard-only use, a screen reader pass (NVDA, VoiceOver or ChromeVis), spoken feedback, usability without looking at the screen.
+- [ ] Reliability tests: different HTML structures, missing labels, failed DOM updates, permission failures.
+- [ ] Test with different accents or speakers if possible, and record limitations honestly for the Responsible AI section.
+- [ ] Fix the highest-impact bugs.
+- [ ] **Feature freeze at end of day.** Tier 2 items (multi-page forms, custom dropdowns, file uploads) only if everything above is solid. Otherwise list them as future work.
+
+## Phase 8: Demo and submission (Sat Dec 26)
+
+- [ ] Rehearse the 12-step demonstration sequence from the spec until it works reliably.
+- [ ] Record the demo video (short; encouraged but not required) and capture screenshots.
+- [ ] Create an architecture diagram and a state machine diagram.
+- [ ] Write the Devpost submission: project title, project description (problem, solution, impact), technical explanation (models, technologies, development methods), visual demonstration, project link (public repo or live app), development process (challenges, accomplishments, lessons, future improvements), Responsible AI considerations (limitations, biases, privacy, ethics).
+- [ ] Finish the README with setup instructions and how to load the extension.
+- [ ] Check that the repo is public and contains no secrets.
+- [ ] **Submit by evening.** Re-open the submission and verify every link works.
+
+## Deadline day (Sat Dec 27, before 3:00 am EST)
+
+- [ ] Emergency buffer only. Do not start new work.
+
+---
+
+## If time runs short: cut order
+
+1. Tier 2 and Tier 3 features (already out of scope).
+2. Extra polish on the UI.
+3. Detailed field explanations (keep a basic version).
+4. Dynamic province loading (hardcode a few countries and provinces for the demo).
+
+**Never cut:** explicit submission confirmation, clarification on low confidence, privacy disclosure, the Responsible AI section, the demo video or at least screenshots.
