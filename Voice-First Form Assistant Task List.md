@@ -12,14 +12,13 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 
 ## Phase 0: Decisions and setup (Fri Dec 18, today)
 
-- [ ] Confirm eligibility (students only) and read the full rules page, including whether the duplicate Innovation and Creativity criterion is a typo.
-- [ ] Register for the hackathon and start the Devpost project draft so the submission page is not a surprise later.
-- [ ] Create the repo with a README stub.
-- [ ] Scaffold the extension: Vite, React, TypeScript, Tailwind, Manifest V3, side panel or popup.
-- [ ] Verify the extension loads in Chrome and a content script runs on a test page.
-- [ ] Validate the stack choices: test Web Speech API recognition and speech synthesis in Chrome (accuracy on dates, numbers and email addresses).
-- [ ] Pick the LLM provider and set up a minimal proxy (serverless function or small Node server) holding the API key.
-- [ ] Decide the module layout: browser integration, UI, conversation controller, speech, AI interpretation, as in the spec.
+- [x] Register for the hackathon and start the Devpost project draft so the submission page is not a surprise later.
+- [x] Create the repo with a README stub.
+- [x] Scaffold the extension: Vite, React, TypeScript, Tailwind, Manifest V3, side panel or popup.
+- [x] Verify the extension loads in Chrome and a content script runs on a test page.
+- [ ] Validate the stack choices: test Web Speech API recognition and speech synthesis in Chrome (accuracy on dates, numbers and email addresses). *(APIs confirmed present in Chrome 159; real accuracy test needs a microphone — do on a real page in Phase 2.)*
+- [ ] Pick the LLM provider and set up a minimal proxy (serverless function or small Node server) holding the API key. *(Deferred to Phase 4. `server/api/interpret.ts` Vercel-function stub created; provider-agnostic.)*
+- [x] Decide the module layout: browser integration, UI, conversation controller, speech, AI interpretation, as in the spec. *(Documented in README; `src/shared/browser`, `src/content`, `src/panel`, with `speech`/`ai`/`conversation` planned.)*
 
 ## Phase 1: Demo form and browser integration (Sat Dec 19)
 
