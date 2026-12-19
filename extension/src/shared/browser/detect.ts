@@ -1,10 +1,27 @@
-import type { DetectedForm, FormField } from './forms'
+import type { DetectedForm, FormField, FieldKind } from './forms'
 
-export type { DetectedForm, FormField }
+export type { DetectedForm, FormField, FieldKind }
 
-const INPUT_SELECTOR = 'input:not([type="hidden"]):not([type="password"]):not([type="submit"]):not([type="button"]), select, textarea'
+const SKIP_INPUT_TYPES = new Set([
+  'hidden',
+  'password',
+  'submit',
+  'button',
+  'reset',
+  'file',
+  'image',
+])
 
-function toKind(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): FormField['kind'] {
+const FIELD_SELECTOR = 'input, select, textarea'
+
+type FillableElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+
+function isFillable(el: Element): el is FillableElement {
+  if (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) return true
+  return el instanceof HTMLInputElement && !SKIP_INPUT_TYPES.has(el.type)
+}
+
+function toKind(el: FillableElement): FieldKind {
   if (el instanceof HTMLSelectElement) return 'select'
   if (el instanceof HTMLTextAreaElement) return 'textarea'
   if (el.type === 'email') return 'email'
@@ -16,44 +33,160 @@ function toKind(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement):
 }
 
 function labelFor(el: HTMLElement): string {
+  const labelledBy = el.getAttribute('aria-labelledby')
+  if (labelledBy) {
+    const text = labelledBy
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent?.trim())
+      .filter(Boolean)
+      .join(' ')
+    if (text) return text
+  }
   if (el.id) {
     const label = document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
     if (label?.textContent?.trim()) return label.textContent.trim()
   }
   const wrapping = el.closest('label')
-  if (wrapping?.textContent?.trim()) return wrapping.textContent.trim()
-  return el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.getAttribute('name') ?? 'Unlabeled field'
+  if (wrapping?.textContent?.trim()) {
+    // For radio/checkbox the wrapping label is the option label, not the group label.
+    const input = wrapping.querySelector('input')
+    if (!(input instanceof HTMLInputElement && (input.type === 'radio' || input.type === 'checkbox'))) {
+      return wrapping.textContent.trim()
+    }
+    return wrapping.textContent.trim()
+  }
+  return (
+    el.getAttribute('aria-label') ??
+    el.getAttribute('placeholder') ??
+    el.getAttribute('name') ??
+    'Unlabeled field'
+  )
 }
 
-function describe(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): FormField {
+function groupLabelFor(el: HTMLElement): string | undefined {
+  const fieldset = el.closest('fieldset')
+  const legend = fieldset?.querySelector('legend')
+  if (legend?.textContent?.trim()) return legend.textContent.trim()
+  if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox') && el.name) {
+    // Use the first sibling label's text minus nothing — best effort.
+    return undefined
+  }
+  return undefined
+}
+
+function describeElement(el: FillableElement, key: string): FormField {
+  const kind = toKind(el)
   const base = {
-    element: el,
+    key,
+    kind,
     label: labelFor(el),
-    type: el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(),
+    group: groupLabelFor(el),
+    name: el.name || undefined,
     required: el.required || el.getAttribute('aria-required') === 'true',
     placeholder: el.getAttribute('placeholder') ?? undefined,
-    description: el.getAttribute('aria-describedby')
-      ? document.getElementById(el.getAttribute('aria-describedby')!)?.textContent?.trim() || undefined
-      : undefined,
+    description: describedByText(el),
+    element: el,
   }
+
   if (el instanceof HTMLSelectElement) {
-    return { ...base, id: el.name || el.id, kind: 'select', options: [...el.options].map((o) => ({ value: o.value, label: o.text })) }
+    return {
+      ...base,
+      options: [...el.options]
+        .filter((o) => o.value !== '' || o.text.trim() !== '')
+        .map((o) => ({ value: o.value, label: o.text.trim() })),
+    }
   }
-  const kind = toKind(el)
+
   if (kind === 'radio' || kind === 'checkbox') {
-    const group = el.name ? document.querySelectorAll<HTMLInputElement>(`input[name="${CSS.escape(el.name)}"][type="${kind}"]`) : [el]
-    return { ...base, id: el.name || el.id, kind, options: [...group].map((g) => ({ value: g.value, label: g.closest('label')?.textContent?.trim() ?? g.value })) }
+    const group = radioCheckboxGroup(el as HTMLInputElement, kind)
+    return {
+      ...base,
+      label: base.group ?? base.label,
+      required: group.some((g) => g.required),
+      options: group.map((g) => ({
+        value: g.value || g.id || g.name,
+        label: optionLabel(g),
+      })),
+    }
   }
-  return { ...base, id: el.id || el.name, kind, options: [] }
+
+  return { ...base, options: [] }
 }
 
-export function detectForms(root: Document | HTMLElement): DetectedForm[] {
-  const scope = root instanceof Document ? root : root.ownerDocument ?? document
-  const forms = [...root.querySelectorAll('form')].filter((f) => f instanceof HTMLFormElement)
-  const targets = forms.length > 0 ? forms : [...root.querySelectorAll('fieldset, [role="form"], main, body')].slice(0, 1)
-  return targets.map((container, i) => ({
-    id: container.id || `form-${i}`,
-    action: container instanceof HTMLFormElement ? container.action || undefined : undefined,
-    fields: [...container.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(INPUT_SELECTOR)].map(describe),
-  }))
+function describedByText(el: HTMLElement): string | undefined {
+  const ids = el.getAttribute('aria-describedby')
+  if (!ids) return undefined
+  const text = ids
+    .split(/\s+/)
+    .map((id) => document.getElementById(id)?.textContent?.trim())
+    .filter(Boolean)
+    .join(' ')
+  return text || undefined
+}
+
+function optionLabel(el: HTMLInputElement): string {
+  const wrapping = el.closest('label')
+  if (wrapping) {
+    const clone = wrapping.cloneNode(true) as HTMLElement
+    clone.querySelectorAll('input').forEach((i) => i.remove())
+    const text = clone.textContent?.trim()
+    if (text) return text
+  }
+  const forLabel = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null
+  if (forLabel?.textContent?.trim()) return forLabel.textContent.trim()
+  return el.value || el.name || 'Option'
+}
+
+function radioCheckboxGroup(el: HTMLInputElement, kind: 'radio' | 'checkbox'): HTMLInputElement[] {
+  if (!el.name) return [el]
+  return [
+    ...el
+      .closest('form, fieldset, main, body')!
+      .querySelectorAll<HTMLInputElement>(`input[type="${kind}"][name="${CSS.escape(el.name)}"]`),
+  ]
+}
+
+/**
+ * Detect all supported forms (or a single implicit form region) in `root`.
+ * Radio buttons and checkboxes sharing a `name` are grouped into one field.
+ */
+export function detectForms(root: Document | HTMLElement = document): DetectedForm[] {
+  const containers =
+    root instanceof Document
+      ? [...root.querySelectorAll('form')].filter((f): f is HTMLFormElement => f instanceof HTMLFormElement)
+      : []
+  const targets: (HTMLFormElement | HTMLElement)[] =
+    containers.length > 0
+      ? containers
+      : [root instanceof Document ? root.body : root].filter(Boolean)
+
+  return targets.map((container, i) => {
+    const formId = container.id || `form-${i}`
+    const elements = [...container.querySelectorAll(FIELD_SELECTOR)].filter(isFillable)
+    const seenGroups = new Set<string>()
+    const fields: FormField[] = []
+
+    elements.forEach((el, idx) => {
+      const kind = toKind(el)
+      if (kind === 'radio' || kind === 'checkbox') {
+        const groupKey = `${kind}:${el.name || `__unnamed_${idx}`}`
+        if (seenGroups.has(groupKey)) return
+        seenGroups.add(groupKey)
+      }
+      const key = el.id || el.name || `${kind}-${idx}`
+      fields.push(describeElement(el, `${formId}:${key}`))
+    })
+
+    return {
+      id: formId,
+      action: container instanceof HTMLFormElement ? container.action || undefined : undefined,
+      fields,
+    }
+  })
+}
+
+/** Find a field by its `key` in the given form (re-detects to survive DOM changes). */
+export function resolveField(formId: string, fieldKey: string): FormField | undefined {
+  const form = detectForms().find((f) => f.id === formId)
+  return form?.fields.find((f) => f.key === fieldKey)
 }

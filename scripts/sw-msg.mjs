@@ -7,7 +7,7 @@ const send = (m, p = {}) => new Promise(r => { const i = ++id; pending.set(i, r)
 ws.onopen = async () => {
   await send('Runtime.enable');
   const expr = `(async()=>{
-    const tabs=await chrome.tabs.query({url:"http://localhost:8123/test.html"});
+    const tabs=await chrome.tabs.query({url:"http://localhost:8123/form.html"});
     const t=tabs[tabs.length-1];
     try{
       const res=await chrome.tabs.sendMessage(t.id,{type:"GET_FORMS"});

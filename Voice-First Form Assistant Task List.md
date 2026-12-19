@@ -22,16 +22,16 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 
 ## Phase 1: Demo form and browser integration (Sat Dec 19)
 
-- [ ] Build the demonstration HTML form: full name, email, phone, date of birth, country, province, employment status (radio), interests (checkboxes), additional information (text area).
-- [ ] Include a few deliberately tricky cases: a missing label, a required field, a placeholder-only field.
-- [ ] Content script: detect forms and supported elements on the active page.
-- [ ] Extract metadata per field: label (label tag, aria-label, placeholder, fallback), type, required, options, description, validation constraints.
-- [ ] Define the internal field model (TypeScript types) shared by all layers.
-- [ ] Fill functions for text, email, tel, date, select, radio, checkbox and textarea.
-- [ ] Dispatch input and change events so frameworks pick up values.
-- [ ] Detect failed updates by reading the value back after filling.
-- [ ] Messaging between content script and extension UI.
-- [ ] Manual test: detect and fill every field in the demo form from the console or a debug button.
+- [x] Build the demonstration HTML form: full name, email, phone, date of birth, country, province, employment status (radio), interests (checkboxes), additional information (text area).
+- [x] Include a few deliberately tricky cases: a missing label, a required field, a placeholder-only field.
+- [x] Content script: detect forms and supported elements on the active page.
+- [x] Extract metadata per field: label (label tag, aria-label, placeholder, fallback), type, required, options, description, validation constraints.
+- [x] Define the internal field model (TypeScript types) shared by all layers.
+- [x] Fill functions for text, email, tel, date, select, radio, checkbox and textarea.
+- [x] Dispatch input and change events so frameworks pick up values.
+- [x] Detect failed updates by reading the value back after filling.
+- [x] Messaging between content script and extension UI.
+- [x] Manual test: detect and fill every field in the demo form from the console or a debug button. *(Verified via CDP: `scripts/fill-test.mjs` fills all 12 fields on `demo/form.html`; panel has a debug fill UI.)*
 
 ## Phase 2: UI and speech layer (Sun Dec 20)
 
