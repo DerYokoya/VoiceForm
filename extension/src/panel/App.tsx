@@ -1,129 +1,185 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { SerializableField, SerializableForm } from '../shared/browser/forms'
-import type { FillResult, FillValue } from '../shared/browser/fill'
+import { useAssistant, type AssistantPhase } from './useAssistant'
+
+const PHASE_LABEL: Record<AssistantPhase, string> = {
+  idle: 'Ready',
+  detecting: 'Looking for a form…',
+  announcing: 'Assistant is speaking',
+  listening: 'Listening…',
+  working: 'Filling field…',
+  completed: 'Review and submit',
+  cancelled: 'Cancelled',
+  error: 'Error',
+}
+
+const STT_LABEL: Record<string, string> = {
+  unsupported: 'Speech recognition not supported',
+  idle: 'Microphone off',
+  listening: 'Microphone on — speak now',
+  processing: 'Processing speech…',
+  'permission-denied': 'Microphone permission denied',
+  error: 'Speech recognition error',
+}
 
 export default function App() {
-  const [forms, setForms] = useState<SerializableForm[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [results, setResults] = useState<Record<string, FillResult>>({})
-
-  const send = useCallback(<T,>(message: object): Promise<T> => {
-    return new Promise((resolve, reject) => {
-      chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
-        if (!tab?.id) return reject(new Error('No active tab'))
-        chrome.tabs.sendMessage(tab.id, message, (response) => {
-          if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message))
-          resolve(response as T)
-        })
-      })
-    })
-  }, [])
-
-  const refresh = useCallback(() => {
-    setError(null)
-    send<SerializableForm[] | { error: string }>({ type: 'GET_FORMS' })
-      .then((res) => {
-        if (Array.isArray(res)) setForms(res)
-        else setError(res.error)
-      })
-      .catch((e) => setError(String(e)))
-  }, [send])
-
-  useEffect(refresh, [refresh])
-
-  const fill = (formId: string, field: SerializableField) => {
-    let value: FillValue = drafts[field.key] ?? ''
-    if (field.kind === 'checkbox') value = value ? [value] : []
-    send<FillResult>({ type: 'FILL_FIELD', formId, fieldKey: field.key, value }).then((res) => {
-      setResults((r) => ({ ...r, [field.key]: res }))
-      refresh()
-    })
-  }
+  const a = useAssistant()
+  const busy = a.phase === 'detecting' || a.phase === 'announcing' || a.phase === 'working'
+  const active = a.phase !== 'idle' && a.phase !== 'cancelled' && a.phase !== 'completed' && a.phase !== 'error'
 
   return (
-    <main className="min-h-screen bg-gray-50 p-4 text-gray-900">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Voice-First Form Assistant</h1>
-        <button onClick={refresh} className="rounded bg-blue-600 px-2 py-1 text-xs text-white">
-          Rescan
-        </button>
-      </div>
-      <p className="mt-1 text-sm text-gray-600">Phase 1: detection and manual fill debug UI.</p>
-
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
+    <main className="flex min-h-screen flex-col bg-gray-50 text-gray-900">
+      <header className="border-b border-gray-200 bg-white px-4 py-3">
+        <h1 className="text-base font-semibold">Voice-First Form Assistant</h1>
+        <p className="text-xs text-gray-500">
+          Your voice and form answers are processed by your browser and an AI service. Nothing is stored.
         </p>
+      </header>
+
+      {/* Status: text + icon, never color alone */}
+      <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-4 py-2 text-sm">
+        <span aria-hidden="true">{a.sttState === 'listening' ? '🎙' : a.ttsSpeaking ? '🔊' : '○'}</span>
+        <span role="status" aria-live="polite" className="font-medium">
+          {PHASE_LABEL[a.phase]}
+          {a.sttState === 'listening' ? ` — ${STT_LABEL[a.sttState]}` : ''}
+        </span>
+        {a.progress.total > 0 && (
+          <span className="ml-auto text-xs text-gray-600">
+            {a.progress.done}/{a.progress.total} fields
+          </span>
+        )}
+      </div>
+
+      {/* Progress bar with text equivalent */}
+      {a.progress.total > 0 && (
+        <div
+          className="h-1.5 bg-gray-200"
+          role="progressbar"
+          aria-valuenow={a.progress.done}
+          aria-valuemin={0}
+          aria-valuemax={a.progress.total}
+          aria-label="Form completion progress"
+        >
+          <div
+            className="h-1.5 bg-blue-600 transition-all"
+            style={{ width: `${(a.progress.done / a.progress.total) * 100}%` }}
+          />
+        </div>
       )}
 
-      {forms?.map((form) => (
-        <section key={form.id} className="mt-4">
-          <h2 className="text-sm font-medium text-gray-700">
-            Form: {form.id} ({form.fields.length} fields)
-          </h2>
-          <ul className="mt-2 space-y-3">
-            {form.fields.map((f) => (
-              <li key={f.key} className="rounded border border-gray-200 bg-white p-2 text-sm">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-medium">{f.label}</span>
-                  <span className="text-xs text-gray-500">
-                    {f.kind}
-                    {f.required ? ' · required' : ''}
-                  </span>
-                </div>
-                {f.options.length > 0 && (
-                  <div className="mt-1 text-xs text-gray-500">
-                    options: {f.options.map((o) => o.label).join(', ')}
-                  </div>
-                )}
-                <div className="mt-2 flex gap-2">
-                  {(f.kind === 'select' || f.kind === 'radio' || f.kind === 'checkbox') &&
-                  f.options.length > 0 ? (
-                    <select
-                      aria-label={`Value for ${f.label}`}
-                      className="flex-1 rounded border px-1 py-1 text-xs"
-                      value={drafts[f.key] ?? ''}
-                      onChange={(e) => setDrafts((d) => ({ ...d, [f.key]: e.target.value }))}
-                    >
-                      <option value="">— pick —</option>
-                      {f.options.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      aria-label={`Value for ${f.label}`}
-                      className="flex-1 rounded border px-1 py-1 text-xs"
-                      placeholder={f.placeholder ?? 'value'}
-                      value={drafts[f.key] ?? ''}
-                      onChange={(e) => setDrafts((d) => ({ ...d, [f.key]: e.target.value }))}
-                    />
-                  )}
-                  <button
-                    onClick={() => fill(form.id, f)}
-                    className="rounded bg-gray-800 px-2 py-1 text-xs text-white"
-                  >
-                    Fill
-                  </button>
-                </div>
-                {results[f.key] && (
-                  <p
-                    role="status"
-                    className={`mt-1 text-xs ${results[f.key].ok ? 'text-green-700' : 'text-red-700'}`}
-                  >
-                    {results[f.key].ok
-                      ? `Filled → "${results[f.key].actual}"`
-                      : `Failed: ${results[f.key].error}`}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
+      {/* Current field */}
+      {a.currentField && active && (
+        <section aria-label="Current field" className="border-b border-gray-200 bg-blue-50 px-4 py-2 text-sm">
+          <span className="text-xs font-medium uppercase tracking-wide text-blue-700">Current question</span>
+          <p className="font-medium">{a.currentField.label}</p>
+          {a.currentField.options.length > 1 && (
+            <p className="text-xs text-gray-600">
+              Options: {a.currentField.options.map((o) => o.label).join(', ')}
+            </p>
+          )}
         </section>
-      ))}
+      )}
+
+      {/* Conversation log */}
+      <div role="log" aria-live="polite" aria-label="Conversation" className="flex-1 space-y-2 overflow-y-auto px-4 py-3">
+        {a.chat.length === 0 && (
+          <p className="text-sm text-gray-500">
+            Press Start, then allow microphone access. The assistant will read each question aloud and fill in your
+            answers.
+          </p>
+        )}
+        {a.chat.map((entry) => (
+          <div
+            key={entry.id}
+            className={`max-w-[90%] rounded-lg px-3 py-2 text-sm ${
+              entry.role === 'assistant'
+                ? 'bg-white text-gray-900 shadow-sm'
+                : entry.role === 'user'
+                  ? 'ml-auto bg-blue-600 text-white'
+                  : 'bg-yellow-50 text-gray-700'
+            }`}
+          >
+            <span className="sr-only">
+              {entry.role === 'assistant' ? 'Assistant: ' : entry.role === 'user' ? 'You said: ' : ''}
+            </span>
+            {entry.text}
+          </div>
+        ))}
+      </div>
+
+      {/* Controls */}
+      <footer className="border-t border-gray-200 bg-white px-4 py-3">
+        {a.micDenied && (
+          <p role="alert" className="mb-2 text-sm text-red-700">
+            Microphone permission denied. Check your browser's site settings for this extension.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {a.phase === 'idle' || a.phase === 'completed' || a.phase === 'cancelled' || a.phase === 'error' ? (
+            <button
+              onClick={() => void a.start()}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {a.phase === 'completed' ? 'Start over' : 'Start assistant'}
+            </button>
+          ) : (
+            <button
+              onClick={a.cancel}
+              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500"
+            >
+              Cancel
+            </button>
+          )}
+
+          <button
+            onClick={a.toggleListen}
+            disabled={!active || busy}
+            aria-pressed={a.sttState === 'listening'}
+            aria-label={a.sttState === 'listening' ? 'Stop listening' : 'Start listening'}
+            className={`rounded-lg px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 ${
+              a.sttState === 'listening'
+                ? 'bg-red-100 text-red-800 ring-red-400'
+                : 'bg-gray-200 text-gray-800 hover:bg-gray-300 ring-gray-400'
+            } disabled:opacity-40`}
+          >
+            {a.sttState === 'listening' ? '⏹ Stop mic' : '🎙 Mic'}
+          </button>
+
+          <button
+            onClick={a.ttsPaused ? a.resume : a.pause}
+            disabled={!a.ttsSpeaking && !a.ttsPaused}
+            aria-label={a.ttsPaused ? 'Resume speech' : 'Pause speech'}
+            className="rounded-lg bg-gray-200 px-3 py-2 text-sm text-gray-800 hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 disabled:opacity-40"
+          >
+            {a.ttsPaused ? 'Resume' : 'Pause'}
+          </button>
+
+          <button
+            onClick={a.stopSpeaking}
+            disabled={!a.ttsSpeaking && !a.ttsPaused}
+            aria-label="Stop speech playback"
+            className="rounded-lg bg-gray-200 px-3 py-2 text-sm text-gray-800 hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 disabled:opacity-40"
+          >
+            Stop speech
+          </button>
+
+          <label className="ml-auto flex items-center gap-1 text-xs text-gray-600">
+            Speech speed
+            <select
+              aria-label="Speech playback speed"
+              value={a.rate}
+              onChange={(e) => a.changeRate(Number(e.target.value))}
+              className="rounded border border-gray-300 px-1 py-1"
+            >
+              <option value={0.75}>0.75×</option>
+              <option value={1}>1×</option>
+              <option value={1.25}>1.25×</option>
+              <option value={1.5}>1.5×</option>
+            </select>
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-gray-500">
+          Tip: while the assistant is speaking, pressing Mic interrupts it and starts listening.
+        </p>
+      </footer>
     </main>
   )
 }

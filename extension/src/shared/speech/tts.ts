@@ -1,0 +1,112 @@
+/**
+ * Text-to-speech wrapper around window.speechSynthesis.
+ * Chrome requires utterances to be short-ish; long text is chunked on sentence boundaries.
+ */
+
+export type TtsState = 'idle' | 'speaking' | 'paused'
+
+export interface TtsCallbacks {
+  onStateChange?: (state: TtsState) => void
+}
+
+const MAX_CHUNK = 200
+
+function chunkText(text: string): string[] {
+  const sentences = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? [text]
+  const chunks: string[] = []
+  let current = ''
+  for (const s of sentences) {
+    if ((current + s).length > MAX_CHUNK && current) {
+      chunks.push(current.trim())
+      current = s
+    } else {
+      current += s
+    }
+  }
+  if (current.trim()) chunks.push(current.trim())
+  return chunks
+}
+
+export class SpeechOutput {
+  private callbacks: TtsCallbacks
+  private queue: SpeechSynthesisUtterance[] = []
+  private state: TtsState = 'idle'
+  private rate = 1
+  private resolveCurrent: (() => void) | null = null
+
+  constructor(callbacks: TtsCallbacks = {}) {
+    this.callbacks = callbacks
+  }
+
+  get isSpeaking() {
+    return this.state !== 'idle'
+  }
+
+  get currentRate() {
+    return this.rate
+  }
+
+  setRate(rate: number) {
+    this.rate = rate
+    if (this.state === 'speaking') {
+      // Rate applies to the next utterance; restart current for immediacy.
+      speechSynthesis.pause()
+      speechSynthesis.resume()
+    }
+  }
+
+  /** Speak text; resolves when finished, stopped, or errored. */
+  speak(text: string): Promise<void> {
+    this.stop()
+    const chunks = chunkText(text)
+    if (chunks.length === 0) return Promise.resolve()
+
+    return new Promise((resolve) => {
+      this.resolveCurrent = resolve
+      const speakNext = (i: number) => {
+        if (i >= chunks.length) {
+          this.setState('idle')
+          resolve()
+          return
+        }
+        const u = new SpeechSynthesisUtterance(chunks[i])
+        u.rate = this.rate
+        u.onend = () => speakNext(i + 1)
+        u.onerror = () => speakNext(i + 1)
+        this.queue.push(u)
+        this.setState('speaking')
+        speechSynthesis.speak(u)
+      }
+      speakNext(0)
+    })
+  }
+
+  pause() {
+    if (this.state === 'speaking') {
+      speechSynthesis.pause()
+      this.setState('paused')
+    }
+  }
+
+  resume() {
+    if (this.state === 'paused') {
+      speechSynthesis.resume()
+      this.setState('speaking')
+    }
+  }
+
+  stop() {
+    speechSynthesis.cancel()
+    this.queue = []
+    if (this.state !== 'idle') {
+      this.setState('idle')
+      this.resolveCurrent?.()
+      this.resolveCurrent = null
+    }
+  }
+
+  private setState(s: TtsState) {
+    this.state = s
+    this.callbacks.onStateChange?.(s)
+  }
+}

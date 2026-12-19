@@ -35,13 +35,13 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 
 ## Phase 2: UI and speech layer (Sun Dec 20)
 
-- [ ] Assistant interface: conversation history, current field and status, form progress, microphone control, pause and cancel buttons.
-- [ ] Keyboard accessibility and screen-reader labels on every control.
-- [ ] Speech-to-text wrapper with listening, error and permission-denied states.
-- [ ] Text-to-speech wrapper with play, pause, stop and speed control.
-- [ ] Prevent listening while the assistant is speaking.
-- [ ] Handle microphone permission failures with a clear spoken and visual message.
-- [ ] Visual status indicators that are never the only source of information.
+- [x] Assistant interface: conversation history, current field and status, form progress, microphone control, pause and cancel buttons.
+- [x] Keyboard accessibility and screen-reader labels on every control. *(Native buttons/inputs, `aria-label`, `aria-pressed`, `role="log"`/`status`/`progressbar`, sr-only speaker labels.)*
+- [x] Speech-to-text wrapper with listening, error and permission-denied states. *(src/shared/speech/stt.ts)*
+- [x] Text-to-speech wrapper with play, pause, stop and speed control. *(src/shared/speech/tts.ts, sentence chunking)*
+- [x] Prevent listening while the assistant is speaking. *(STT only starts after `speak()` resolves; Mic is disabled during announce/working; pressing Mic during speech stops TTS first = barge-in.)*
+- [x] Handle microphone permission failures with a clear spoken and visual message. *(Verified headless: denial produces `role="alert"` text + spoken chat message.)*
+- [x] Visual status indicators that are never the only source of information. *(Icon + text status line; progress bar has numeric text equivalent.)*
 
 ## Phase 3: Conversation state machine (Mon Dec 21)
 
