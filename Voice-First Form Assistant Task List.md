@@ -45,7 +45,7 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 
 ## Phase 3: Conversation state machine (Mon Dec 21)
 
-- [ ] Implement the state machine with the proposed states: IDLE, DETECTING\_FORM, ANALYZING\_FORM, ANNOUNCING\_FIELD, LISTENING, INTERPRETING\_RESPONSE, VALIDATING\_RESPONSE, FILLING\_FIELD, CONFIRMING\_FIELD, HANDLING\_COMMAND, REVIEWING\_FORM, AWAITING\_SUBMISSION\_CONFIRMATION, SUBMITTING, COMPLETED, CANCELLED, ERROR.
+- [x] Implement the state machine with the proposed states: IDLE, DETECTING\_FORM, ANALYZING\_FORM, ANNOUNCING\_FIELD, LISTENING, INTERPRETING\_RESPONSE, VALIDATING\_RESPONSE, FILLING\_FIELD, CONFIRMING\_FIELD, HANDLING\_COMMAND, REVIEWING\_FORM, AWAITING\_SUBMISSION\_CONFIRMATION, SUBMITTING, COMPLETED, CANCELLED, ERROR. *(src/shared/conversation/machine.ts — table-driven, 24 events, HANDLING_COMMAND resumes prior state; verified via node smoke test.)*
 - [ ] Define the events: user response, interruption, validation failure, browser event, speech error, cancellation.
 - [ ] Guided loop with stubbed interpretation: announce field, listen, fill, confirm, next.
 - [ ] Unit tests for state transitions, including invalid transitions.
