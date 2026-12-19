@@ -116,6 +116,7 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const upstream = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,

@@ -17,6 +17,9 @@ export function createHttpClient(endpoint: string): LlmClient {
   return async (req: InterpretRequest) => {
     const res = await fetch(endpoint, {
       method: 'POST',
+      // The server times out its LLM call at 8s; give it a little longer, then
+      // fall back to the local interpreter instead of stalling the voice loop.
+      signal: AbortSignal.timeout(12000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ utterance: req.utterance, field: req.field, fields: req.fields }),
     })
@@ -29,6 +32,8 @@ export function createHttpClient(endpoint: string): LlmClient {
 
 /** Build a client from the build-time env var, or null when not configured. */
 export function clientFromEnv(): LlmClient | null {
+  // Never call the network from tests — the local interpreter is deterministic.
+  if (import.meta.env.VITEST) return null
   const endpoint = (import.meta.env as Record<string, string | undefined>).VITE_INTERPRET_ENDPOINT
   return endpoint ? createHttpClient(endpoint) : null
 }

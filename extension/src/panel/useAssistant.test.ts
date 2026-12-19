@@ -706,3 +706,55 @@ describe('phase 6: review and submission', () => {
     expect(bridge.submits).toBe(0)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Phase 7: conversational edge cases
+// ---------------------------------------------------------------------------
+
+describe('phase 7: conversational edges', () => {
+  it('an invalid answer triggers clarification and re-asks, never a guess', async () => {
+    const { result } = await startListening()
+    await answer('Jane Doe')
+    await say('skip')
+    await finishSpeech() // announce email
+    expect(result.current.currentField?.key).toBe('email')
+
+    await say('not an email')
+    await finishSpeech() // clarification question
+    await finishSpeech() // re-announce email
+    expect(result.current.machineState).toBe('LISTENING')
+    expect(result.current.currentField?.key).toBe('email')
+    expect(result.current.progress.done).toBe(2) // nothing filled for email
+    expect(result.current.chat.some((c) => c.text.includes('email address'))).toBe(true)
+
+    // Recovery: a valid answer still works afterwards.
+    await answer('jane at example dot com')
+    expect(result.current.progress.done).toBe(3)
+  })
+
+  it('the repeat command re-announces the current question', async () => {
+    const { result } = await startListening()
+    await answer('Jane Doe')
+    await finishSpeech() // announce nickname -> LISTENING
+
+    const before = tts().spoken.length
+    await say('repeat')
+    await finishSpeech() // re-announced question
+    expect(result.current.machineState).toBe('LISTENING')
+    expect(tts().spoken.length).toBe(before + 1)
+    expect(tts().spoken.at(-1)).toMatch(/Nickname/)
+  })
+
+  it('pressing Mic while the assistant speaks barges in and starts listening', async () => {
+    const hook = renderHook(() => useAssistant())
+    await act(async () => hook.result.current.start())
+    await flush()
+    expect(hook.result.current.machineState).toBe('ANNOUNCING_FIELD')
+    expect(tts().state).toBe('speaking')
+
+    await act(async () => hook.result.current.toggleListen())
+    await flush()
+    expect(hook.result.current.machineState).toBe('LISTENING')
+    expect(stt().starts).toBeGreaterThan(0)
+  })
+})
