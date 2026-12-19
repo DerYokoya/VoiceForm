@@ -1,5 +1,11 @@
 /**
- * Speech-to-text wrapper around the Web Speech API (Chrome: webkitSpeechRecognition).
+ * Speech-to-text wrapper around the Web Speech API.
+ *
+ * Constructor: the standard `SpeechRecognition` (Firefox 160+, current Chromium) or
+ * the prefixed `webkitSpeechRecognition` (older Chromium, Safari). Where neither
+ * exists (e.g. Firefox for Android) the state is `unsupported` and the caller
+ * should offer typed input instead.
+ *
  * Exposes explicit states so the UI never has to guess what the mic is doing.
  */
 
@@ -9,6 +15,8 @@ export type SttState =
   | 'listening'
   | 'processing'
   | 'permission-denied'
+  /** The browser's recognition service is off or unavailable (not a microphone problem). */
+  | 'service-blocked'
   | 'error'
 
 // Minimal Web Speech API typings (lib.dom lacks SpeechRecognition).
@@ -94,8 +102,15 @@ export class SpeechInput {
     }
     this.rec.onerror = (event) => {
       const err = event.error
-      if (err === 'not-allowed' || err === 'service-not-allowed') {
+      if (err === 'not-allowed') {
         this.callbacks.onStateChange?.('permission-denied', 'Microphone access was denied.')
+      } else if (err === 'service-not-allowed') {
+        // Distinct from a denied microphone. In Firefox this is what you get when speech
+        // recognition is switched off in its AI controls or the model download was declined.
+        this.callbacks.onStateChange?.(
+          'service-blocked',
+          'Speech recognition is blocked or not available in this browser. In Firefox, allow speech recognition (and its one-time model download) in Settings, under AI controls. You can type your answers instead.',
+        )
       } else if (err === 'no-speech' || err === 'aborted') {
         this.callbacks.onStateChange?.('idle')
       } else {
@@ -103,6 +118,8 @@ export class SpeechInput {
       }
     }
     this.rec.onend = () => {
+      // Recognition finished on its own (phrase ended, timeout or error): allow start() again.
+      this.wantListening = false
       const text = this.finalTranscript.trim()
       this.finalTranscript = ''
       this.callbacks.onStateChange?.('idle')

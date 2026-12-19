@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useAssistant, type AssistantPhase } from './useAssistant'
 
 const PHASE_LABEL: Record<AssistantPhase, string> = {
@@ -19,7 +20,49 @@ const STT_LABEL: Record<string, string> = {
   listening: 'Microphone on — speak now',
   processing: 'Processing speech…',
   'permission-denied': 'Microphone permission denied',
+  'service-blocked': 'Speech recognition blocked',
   error: 'Speech recognition error',
+}
+
+/**
+ * Typed answers, for browsers without speech recognition (Firefox for Android,
+ * Firefox before 160) or when the recognition service is blocked.
+ */
+function TypedAnswer({ onSubmit, disabled }: { onSubmit: (text: string) => void; disabled: boolean }) {
+  const [text, setText] = useState('')
+  return (
+    <form
+      className="mb-2 flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!text.trim()) return
+        onSubmit(text)
+        setText('')
+      }}
+    >
+      <label htmlFor="typed-answer" className="sr-only">
+        Type your answer
+      </label>
+      <input
+        id="typed-answer"
+        type="text"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        disabled={disabled}
+        autoComplete="off"
+        enterKeyHint="send"
+        placeholder="Type your answer…"
+        className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-40"
+      />
+      <button
+        type="submit"
+        disabled={disabled || !text.trim()}
+        className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-40"
+      >
+        Send
+      </button>
+    </form>
+  )
 }
 
 export default function App() {
@@ -40,7 +83,11 @@ export default function App() {
       <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-4 py-2 text-sm">
         <span aria-hidden="true">{a.paused ? '⏸' : a.sttState === 'listening' ? '🎙' : a.ttsSpeaking ? '🔊' : '○'}</span>
         <span role="status" aria-live="polite" className="font-medium">
-          {a.paused ? 'Paused — press Resume to continue' : PHASE_LABEL[a.phase]}
+          {a.paused
+            ? 'Paused — press Resume to continue'
+            : a.phase === 'listening' && !a.speechSupported
+              ? 'Waiting for your typed answer'
+              : PHASE_LABEL[a.phase]}
           {!a.paused && a.sttState === 'listening' ? ` — ${STT_LABEL[a.sttState]}` : ''}
         </span>
         {a.progress.total > 0 && (
@@ -116,6 +163,9 @@ export default function App() {
 
       {/* Controls */}
       <footer className="border-t border-gray-200 bg-white px-4 py-3">
+        {(!a.speechSupported || a.sttState === 'service-blocked') && (
+          <TypedAnswer onSubmit={a.submitText} disabled={!active || a.paused} />
+        )}
         {a.micDenied && (
           <p role="alert" className="mb-2 text-sm text-red-700">
             Microphone permission denied. Check your browser's site settings for this extension.
@@ -138,19 +188,21 @@ export default function App() {
             </button>
           )}
 
-          <button
-            onClick={a.toggleListen}
-            disabled={!active || busy || a.paused}
-            aria-pressed={a.sttState === 'listening'}
-            aria-label={a.sttState === 'listening' ? 'Stop listening' : 'Start listening'}
-            className={`rounded-lg px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 ${
-              a.sttState === 'listening'
-                ? 'bg-red-100 text-red-800 ring-red-400'
-                : 'bg-gray-200 text-gray-800 hover:bg-gray-300 ring-gray-400'
-            } disabled:opacity-40`}
-          >
-            {a.sttState === 'listening' ? '⏹ Stop mic' : '🎙 Mic'}
-          </button>
+          {a.speechSupported && (
+            <button
+              onClick={a.toggleListen}
+              disabled={!active || busy || a.paused}
+              aria-pressed={a.sttState === 'listening'}
+              aria-label={a.sttState === 'listening' ? 'Stop listening' : 'Start listening'}
+              className={`rounded-lg px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 ${
+                a.sttState === 'listening'
+                  ? 'bg-red-100 text-red-800 ring-red-400'
+                  : 'bg-gray-200 text-gray-800 hover:bg-gray-300 ring-gray-400'
+              } disabled:opacity-40`}
+            >
+              {a.sttState === 'listening' ? '⏹ Stop mic' : '🎙 Mic'}
+            </button>
+          )}
 
           <button
             onClick={a.paused ? a.resume : a.pause}

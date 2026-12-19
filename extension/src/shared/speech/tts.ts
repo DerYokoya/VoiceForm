@@ -33,6 +33,13 @@ export class SpeechOutput {
   private state: TtsState = 'idle'
   private rate = 1
   private resolveCurrent: (() => void) | null = null
+  /**
+   * Bumped by every speak() and stop(). Browsers report a cancelled utterance
+   * asynchronously (Firefox and Chromium both fire an error/end event after
+   * cancel()), so callbacks from an older run must not advance or finish the
+   * current one.
+   */
+  private generation = 0
 
   constructor(callbacks: TtsCallbacks = {}) {
     this.callbacks = callbacks
@@ -61,9 +68,11 @@ export class SpeechOutput {
     const chunks = chunkText(text)
     if (chunks.length === 0) return Promise.resolve()
 
+    const generation = ++this.generation
     return new Promise((resolve) => {
       this.resolveCurrent = resolve
       const speakNext = (i: number) => {
+        if (generation !== this.generation) return // superseded or stopped
         if (i >= chunks.length) {
           this.setState('idle')
           resolve()
@@ -96,6 +105,10 @@ export class SpeechOutput {
   }
 
   stop() {
+    this.generation++
+    // A cancel() issued while paused can leave the synthesizer paused, so the next
+    // utterance never plays. Resume first.
+    if (this.state === 'paused') speechSynthesis.resume()
     speechSynthesis.cancel()
     this.queue = []
     if (this.state !== 'idle') {

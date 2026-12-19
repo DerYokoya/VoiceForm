@@ -426,3 +426,65 @@ describe('go back / skip keep progress accurate', () => {
     expect(result.current.currentField?.key).toBe('name')
   })
 })
+
+describe('typed answers (browsers without speech recognition)', () => {
+  it('a typed answer is handled like a spoken one', async () => {
+    const { result } = await startListening()
+    await act(async () => result.current.submitText('Jane Doe'))
+    await flush()
+    expect(result.current.progress.done).toBe(1)
+    expect(result.current.machineState).toBe('CONFIRMING_FIELD')
+    expect(result.current.chat.some((c) => c.role === 'user' && c.text === 'Jane Doe')).toBe(true)
+  })
+
+  it('typing interrupts a question that is still being read out', async () => {
+    const hook = renderHook(() => useAssistant())
+    await act(async () => hook.result.current.start())
+    await flush()
+    expect(hook.result.current.machineState).toBe('ANNOUNCING_FIELD')
+    expect(tts().state).toBe('speaking')
+
+    await act(async () => hook.result.current.submitText('Jane Doe'))
+    await flush()
+    expect(hook.result.current.progress.done).toBe(1)
+    expect(hook.result.current.machineState).toBe('CONFIRMING_FIELD')
+  })
+
+  it('ignores blank input and input while paused', async () => {
+    const { result } = await startListening()
+    await act(async () => result.current.submitText('   '))
+    expect(result.current.chat.some((c) => c.role === 'user')).toBe(false)
+
+    await act(async () => result.current.pause())
+    await act(async () => result.current.submitText('Jane Doe'))
+    await flush()
+    expect(result.current.progress.done).toBe(0)
+    expect(result.current.machineState).toBe('LISTENING')
+  })
+
+  it('reports speech as unsupported and says so, while typed answers keep working', async () => {
+    const { result } = await startListening()
+    expect(result.current.speechSupported).toBe(true)
+
+    await act(async () => {
+      stt().cb.onStateChange?.('unsupported', 'Speech recognition is not supported in this browser.')
+    })
+    expect(result.current.speechSupported).toBe(false)
+    expect(result.current.chat.some((c) => c.role === 'system' && /type your answers/i.test(c.text))).toBe(true)
+
+    await act(async () => result.current.submitText('Jane Doe'))
+    await flush()
+    expect(result.current.progress.done).toBe(1)
+  })
+
+  it('explains a blocked recognition service out loud without blaming the microphone', async () => {
+    const { result } = await startListening()
+    await act(async () => {
+      stt().cb.onStateChange?.('service-blocked', 'Speech recognition is blocked in this browser. You can type your answers instead.')
+    })
+    expect(result.current.sttState).toBe('service-blocked')
+    expect(result.current.micDenied).toBe(false)
+    expect(result.current.speechSupported).toBe(true) // the typed box is shown by the UI for this state
+    expect(tts().spoken.at(-1)).toMatch(/blocked/)
+  })
+})

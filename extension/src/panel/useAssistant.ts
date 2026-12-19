@@ -619,6 +619,27 @@ export function useAssistant() {
     else if (st === 'LISTENING' || st === 'AWAITING_SUBMISSION_CONFIRMATION') stt.start()
   }, [go, sttState])
 
+  /**
+   * Typed answer: takes the same path as a recognised phrase. This is how the
+   * assistant is used in browsers without speech recognition (Firefox for Android,
+   * Firefox before 160) and when the recognition service is blocked.
+   */
+  const submitText = useCallback(
+    (text: string) => {
+      const value = text.trim()
+      if (!value || sessionRef.current.isPaused) return
+      // Like the Mic button, typing interrupts a question that is still being read out.
+      if (machineStateRef.current === 'ANNOUNCING_FIELD' && ttsRef.current?.isSpeaking) {
+        ttsRef.current.stop()
+        setTtsSpeaking(false)
+        setTtsPaused(false)
+        go('USER_INTERRUPT') // -> LISTENING
+      }
+      void handleTranscript(value)
+    },
+    [go, handleTranscript],
+  )
+
   useEffect(() => {
     const stt = new SpeechInput({
       onStateChange: (state, detail) => {
@@ -630,6 +651,12 @@ export function useAssistant() {
             'Microphone access was denied. Please allow microphone access for this extension and try again.'
           push('assistant', msg)
           void ttsRef.current?.speak(msg)
+        } else if (state === 'service-blocked' && detail) {
+          // The browser's recognition service is off or unavailable; typed answers still work.
+          push('assistant', detail)
+          void ttsRef.current?.speak(detail)
+        } else if (state === 'unsupported') {
+          push('system', 'Speech recognition is not available in this browser. Type your answers instead.')
         } else if (state === 'error' && detail) {
           push('system', detail)
         }
@@ -693,5 +720,7 @@ export function useAssistant() {
     stopSpeaking,
     changeRate,
     toggleListen,
+    submitText,
+    speechSupported: sttState !== 'unsupported',
   }
 }

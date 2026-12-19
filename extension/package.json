@@ -6,6 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:firefox": "vite build --mode firefox",
+    "build:all": "npm run build && npm run build:firefox",
+    "lint:firefox": "web-ext lint --source-dir dist-firefox",
+    "start:firefox": "web-ext run --source-dir dist-firefox",
+    "package:firefox": "web-ext build --source-dir dist-firefox --artifacts-dir web-ext-artifacts --overwrite-dest",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -28,6 +33,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "web-ext": "^10.10.0"
   }
 }
