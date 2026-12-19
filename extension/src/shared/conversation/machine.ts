@@ -51,6 +51,8 @@ export const EVENTS = [
   'CAPTCHA_DETECTED',
   'RESTART',
   'CANCEL',
+  'ALL_FIELDS_DONE',
+  'REANNOUNCE',
 ] as const
 
 export type Event = (typeof EVENTS)[number]
@@ -72,7 +74,16 @@ export interface TransitionResult {
 }
 
 /**
- * Allowed transitions. Anything not listed is invalid and rejected.
+ * Events cover the transition causes from spec §7:
+ *   user response      -> USER_RESPONSE
+ *   interruption       -> USER_INTERRUPT
+ *   validation failure -> INVALID / CLARIFY_NEEDED / FILL_FAIL
+ *   browser events     -> FORM_FOUND / NO_FORM / SUBMIT_OK / SUBMIT_FAIL / CAPTCHA_DETECTED
+ *   speech errors      -> SPEECH_ERROR / LISTEN_TIMEOUT
+ *   cancellation       -> CANCEL
+ *   submission flow    -> REVIEW_DONE / SUBMIT_CONFIRMED / SUBMIT_REJECTED
+ *   commands           -> COMMAND_DONE / REANNOUNCE (from HANDLING_COMMAND)
+ *   session end        -> ALL_FIELDS_DONE / RESTART
  * HANDLING_COMMAND returns to whatever state triggered it (stored in `resumeTo`).
  */
 const RESUME = '__RESUME__' as const
@@ -110,6 +121,7 @@ const TABLE: Partial<Record<State, Partial<Record<Event, State | typeof RESUME>>
   INTERPRETING_RESPONSE: {
     INTERPRETATION_DONE: 'VALIDATING_RESPONSE',
     CLARIFY_NEEDED: 'ANNOUNCING_FIELD',
+    USER_INTERRUPT: 'HANDLING_COMMAND',
     CANCEL: 'CANCELLED',
     SPEECH_ERROR: 'ERROR',
   },
@@ -126,6 +138,7 @@ const TABLE: Partial<Record<State, Partial<Record<Event, State | typeof RESUME>>
   },
   CONFIRMING_FIELD: {
     CONFIRM_OK: 'ANNOUNCING_FIELD',
+    ALL_FIELDS_DONE: 'REVIEWING_FORM',
     USER_INTERRUPT: 'HANDLING_COMMAND',
     CANCEL: 'CANCELLED',
     SPEECH_ERROR: 'ERROR',
@@ -133,6 +146,8 @@ const TABLE: Partial<Record<State, Partial<Record<Event, State | typeof RESUME>>
   HANDLING_COMMAND: {
     // Dynamic: returns to the state that was interrupted.
     COMMAND_DONE: RESUME,
+    // Re-announce current field (repeat, go-back, skip-then-advance all land here).
+    REANNOUNCE: 'ANNOUNCING_FIELD',
     CANCEL: 'CANCELLED',
     SPEECH_ERROR: 'ERROR',
   },

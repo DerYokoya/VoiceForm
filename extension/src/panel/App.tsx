@@ -5,7 +5,9 @@ const PHASE_LABEL: Record<AssistantPhase, string> = {
   detecting: 'Looking for a form…',
   announcing: 'Assistant is speaking',
   listening: 'Listening…',
-  working: 'Filling field…',
+  working: 'Working…',
+  reviewing: 'Reviewing your answers…',
+  awaiting: 'Waiting for your confirmation',
   completed: 'Review and submit',
   cancelled: 'Cancelled',
   error: 'Error',
@@ -76,6 +78,13 @@ export default function App() {
             </p>
           )}
         </section>
+      )}
+
+      {/* Live interim transcript */}
+      {a.interim && (
+        <p className="border-b border-gray-200 bg-gray-100 px-4 py-1 text-xs italic text-gray-600">
+          Hearing: {a.interim}
+        </p>
       )}
 
       {/* Conversation log */}
