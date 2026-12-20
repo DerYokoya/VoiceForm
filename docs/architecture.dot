@@ -1,0 +1,70 @@
+digraph A {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=22, labelloc=t, nodesep=0.35, ranksep=0.7, pad=0.4, bgcolor="white", compound=true, newrank=true,
+         label=<<B>Voice-First Form Assistant: architecture</B><BR/><FONT POINT-SIZE="14">Manifest V3 extension (Chrome/Edge side panel, Firefox sidebar) · React + TypeScript + Vite · optional serverless LLM proxy</FONT>>]
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12.5, penwidth=1.5, margin="0.16,0.1", fillcolor="white"]
+  edge  [fontname="DejaVu Sans", fontsize=11, color="#475569", fontcolor="#334155", penwidth=1.4, arrowsize=0.8]
+
+  user [label="User\nvoice · keyboard · screen reader", shape=box, style="rounded,filled", fillcolor="#e2e8f0", color="#64748b", penwidth=2]
+
+  subgraph cluster_panel {
+    label=<<B>Side panel  (extension page)</B><BR/><FONT POINT-SIZE="11">src/panel · React UI + conversation controller</FONT>>; labeljust=l; fontsize=14; style="rounded,filled"; fillcolor="#f0fdf4"; color="#16a34a"; penwidth=2; margin=16
+    ui   [label="App.tsx\nchat log · progress · mic/pause/cancel\nspeed control · typed-answer fallback\nprivacy notice", fillcolor="#dcfce7", color="#16a34a"]
+    ctl  [label="useAssistant\nconversation controller\n(runs side effects on each state entry)", fillcolor="#bbf7d0", color="#15803d", penwidth=2.2]
+    sm   [label="ConversationMachine\n16 states · 57 transitions\npure and table-driven", fillcolor="#fef3c7", color="#d97706"]
+    sess [label="SessionManager\nfields · filled/skipped · pause\nwiped on finish / cancel / clear", fillcolor="#fef3c7", color="#d97706"]
+    subgraph cluster_ai {
+      label=<<B>AI interpretation layer</B><BR/><FONT POINT-SIZE="11">src/shared/ai</FONT>>; labeljust=l; fontsize=12; style="rounded,filled"; fillcolor="#fefce8"; color="#ca8a04"; margin=12
+      interp [label="interpretUtterance\ncommands → normalise → match options\nconfidence gate (&lt; 0.6 → ask)", fillcolor="#fef9c3", color="#ca8a04"]
+      llmc   [label="LLM client (optional)\n12 s timeout, falls back to local", fillcolor="#fef9c3", color="#ca8a04", style="rounded,filled,dashed"]
+      post   [label="postProcess\nre-normalise + re-validate\nevery model answer", fillcolor="#fef9c3", color="#ca8a04"]
+    }
+    val  [label="validate.ts\nemail · date · phone · options\npre-submit checkAnswers", fillcolor="#fef9c3", color="#ca8a04"]
+    subgraph cluster_speech {
+      label=<<B>Speech layer</B><BR/><FONT POINT-SIZE="11">src/shared/speech</FONT>>; labeljust=l; fontsize=12; style="rounded,filled"; fillcolor="#eff6ff"; color="#2563eb"; margin=12
+      stt [label="SpeechInput (STT)\nWeb Speech API wrapper\nerror / permission / blocked states", fillcolor="#dbeafe", color="#2563eb"]
+      tts [label="SpeechOutput (TTS)\nspeechSynthesis, chunked\npause · stop · rate", fillcolor="#dbeafe", color="#2563eb"]
+    }
+  }
+
+  bg [label="Service worker\nbackground.ts\nopens the panel on toolbar click", fillcolor="#f1f5f9", color="#64748b"]
+
+  subgraph cluster_page {
+    label=<<B>Active web page</B>>; labeljust=l; fontsize=14; style="rounded,filled"; fillcolor="#fff7ed"; color="#ea580c"; penwidth=2; margin=16
+    cs  [label="Content script\nGET_FORMS · GET_VALUES\nFILL_FIELD · SUBMIT_FORM", fillcolor="#ffedd5", color="#ea580c"]
+    dom [label="Browser integration\ndetect.ts · fill.ts\nlabel/option extraction\ninput + change events, read-back\nskips password & credential fields", fillcolor="#ffedd5", color="#ea580c"]
+    form [label="Form DOM", shape=folder, fillcolor="#fed7aa", color="#c2410c"]
+  }
+
+  subgraph cluster_ext {
+    label=<<B>Outside the browser  (optional, off by default)</B>>; labeljust=l; fontsize=14; style="rounded,dashed"; color="#7c3aed"; penwidth=1.8; margin=16
+    proxy [label="Vercel function\nserver/api/interpret.ts\nholds LLM_API_KEY (env only)\nstrict JSON schema · 8 s timeout", fillcolor="#ede9fe", color="#7c3aed"]
+    llm   [label="OpenAI-compatible\nchat-completions model\n(LLM_BASE_URL / LLM_MODEL)", fillcolor="#f5f3ff", color="#7c3aed"]
+  }
+
+  speechsvc [label="Browser speech service\nChromium: audio is sent to the\nbrowser vendor's recogniser\nFirefox 160+: on-device", shape=box, style="rounded,filled,dashed", fillcolor="#f1f5f9", color="#64748b"]
+
+  user -> ui   [label="clicks · keys · typed answers", dir=both]
+  user -> stt  [label="speech", color="#2563eb", fontcolor="#1d4ed8"]
+  tts  -> user [label="spoken questions,\nconfirmations, read-back", color="#2563eb", fontcolor="#1d4ed8"]
+  stt  -> speechsvc [dir=both, style=dashed, color="#64748b"]
+
+  ui  -> ctl
+  stt -> ctl [label="transcript", color="#2563eb", fontcolor="#1d4ed8"]
+  ctl -> tts [color="#2563eb"]
+  ctl -> sm   [label="dispatch(event)", dir=both]
+  ctl -> sess [dir=both]
+  ctl -> interp [label="utterance +\ncurrent field"]
+  interp -> llmc  [style=dashed, color="#7c3aed"]
+  llmc -> post    [style=dashed, color="#7c3aed", label="raw JSON"]
+  interp -> post  [style=invis]
+  ctl -> val
+
+  llmc -> proxy [label="HTTPS POST\nutterance + field metadata\nonly (never other answers)", style=dashed, color="#7c3aed", fontcolor="#6d28d9", lhead=cluster_ext]
+  proxy -> llm [style=dashed, color="#7c3aed"]
+
+  ctl -> cs [label="chrome.tabs.sendMessage", color="#ea580c", fontcolor="#c2410c", lhead=cluster_page, penwidth=2]
+  cs -> dom
+  dom -> form [dir=both]
+  bg -> ui [label="opens", style=dashed, color="#64748b"]
+  user -> bg [style=invis]
+}

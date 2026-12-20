@@ -1,0 +1,74 @@
+digraph G {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=22, labelloc=t, nodesep=0.55, ranksep=0.75, pad=0.4, bgcolor="white", splines=true,
+         label=<<B>Voice-First Form Assistant: conversation state machine</B><BR/><FONT POINT-SIZE="14">16 states · 27 events · 57 valid transitions · every other state/event pair is rejected and leaves state unchanged</FONT>>]
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=13, penwidth=1.6, margin="0.16,0.09"]
+  edge  [fontname="DejaVu Sans", fontsize=11, color="#475569", fontcolor="#334155", penwidth=1.3, arrowsize=0.8]
+
+  // setup
+  IDLE [fillcolor="#e2e8f0", color="#64748b", shape=doublecircle, width=0.9, fontsize=12]
+  DETECTING_FORM [fillcolor="#dbeafe", color="#2563eb"]
+  ANALYZING_FORM [fillcolor="#dbeafe", color="#2563eb"]
+
+  // question loop
+  ANNOUNCING_FIELD [fillcolor="#dcfce7", color="#16a34a"]
+  LISTENING [fillcolor="#dcfce7", color="#16a34a"]
+  INTERPRETING_RESPONSE [fillcolor="#fef9c3", color="#ca8a04"]
+  VALIDATING_RESPONSE [fillcolor="#fef9c3", color="#ca8a04"]
+  FILLING_FIELD [fillcolor="#dcfce7", color="#16a34a"]
+  CONFIRMING_FIELD [fillcolor="#dcfce7", color="#16a34a"]
+
+  // command
+  HANDLING_COMMAND [fillcolor="#ede9fe", color="#7c3aed"]
+
+  // submission
+  REVIEWING_FORM [fillcolor="#ffedd5", color="#ea580c"]
+  AWAITING_SUBMISSION_CONFIRMATION [fillcolor="#ffedd5", color="#ea580c", label="AWAITING_SUBMISSION\nCONFIRMATION"]
+  SUBMITTING [fillcolor="#fed7aa", color="#c2410c", penwidth=2.4]
+
+  // terminal
+  COMPLETED [fillcolor="#bbf7d0", color="#15803d", shape=box, peripheries=2]
+  CANCELLED [fillcolor="#e2e8f0", color="#64748b", peripheries=2]
+  ERROR [fillcolor="#fecaca", color="#dc2626", peripheries=2]
+
+  note [shape=note, style=filled, fillcolor="#f8fafc", color="#94a3b8", fontsize=11.5, margin="0.2,0.12", labeljust=l,
+        label=<<B>Cross-cutting transitions (not drawn, to keep the diagram readable)</B><BR ALIGN="LEFT"/>CANCEL → CANCELLED from every state except IDLE, COMPLETED, CANCELLED<BR ALIGN="LEFT"/>SPEECH_ERROR → ERROR from every active state except VALIDATING_RESPONSE<BR ALIGN="LEFT"/>RESTART → IDLE from COMPLETED, CANCELLED and ERROR (and IDLE itself)<BR ALIGN="LEFT"/><BR ALIGN="LEFT"/><B>HANDLING_COMMAND</B> remembers the interrupted state; COMMAND_DONE resumes it.<BR ALIGN="LEFT"/>REANNOUNCE (repeat · go back · skip) re-asks the current field.<BR ALIGN="LEFT"/><BR ALIGN="LEFT"/><B>Legend</B>  green = speech/fill loop · yellow = interpretation · purple = commands<BR ALIGN="LEFT"/>orange = review and submission · blue = setup · dashed = interruption<BR ALIGN="LEFT"/>bold orange arrow = the only path into SUBMITTING<BR ALIGN="LEFT"/>grey dashed = in the table but not yet dispatched by the controller<BR ALIGN="LEFT"/>>]
+
+  IDLE -> DETECTING_FORM [label="START", penwidth=2]
+  DETECTING_FORM -> IDLE [label="NO_FORM", constraint=false, style=dashed]
+  DETECTING_FORM -> ANALYZING_FORM [label="FORM_FOUND"]
+  ANALYZING_FORM -> ANNOUNCING_FIELD [label="ANALYSIS_DONE"]
+
+  ANNOUNCING_FIELD -> LISTENING [label="SPEECH_DONE", color="#16a34a", fontcolor="#15803d", penwidth=2]
+  ANNOUNCING_FIELD -> LISTENING [label="USER_INTERRUPT\n(barge-in)", style=dashed, color="#7c3aed", fontcolor="#6d28d9", constraint=false]
+  LISTENING -> ANNOUNCING_FIELD [label="LISTEN_TIMEOUT", constraint=false]
+  LISTENING -> INTERPRETING_RESPONSE [label="USER_RESPONSE", color="#16a34a", fontcolor="#15803d", penwidth=2]
+  INTERPRETING_RESPONSE -> VALIDATING_RESPONSE [label="INTERPRETATION_DONE", color="#16a34a", fontcolor="#15803d", penwidth=2]
+  INTERPRETING_RESPONSE -> ANNOUNCING_FIELD [label="CLARIFY_NEEDED\n(low confidence: ask, never guess)", constraint=false, color="#ca8a04", fontcolor="#a16207"]
+  VALIDATING_RESPONSE -> FILLING_FIELD [label="VALID", color="#16a34a", fontcolor="#15803d", penwidth=2]
+  VALIDATING_RESPONSE -> ANNOUNCING_FIELD [label="INVALID", constraint=false, color="#ca8a04", fontcolor="#a16207"]
+  FILLING_FIELD -> CONFIRMING_FIELD [label="FILL_OK", color="#16a34a", fontcolor="#15803d", penwidth=2]
+  FILLING_FIELD -> LISTENING [label="FILL_FAIL", constraint=false]
+  CONFIRMING_FIELD -> ANNOUNCING_FIELD [label="CONFIRM_OK\n(next field)", constraint=false, color="#16a34a", fontcolor="#15803d"]
+  CONFIRMING_FIELD -> REVIEWING_FORM [label="ALL_FIELDS_DONE", penwidth=2]
+
+  LISTENING -> HANDLING_COMMAND [label="USER_INTERRUPT", style=dashed, color="#7c3aed", fontcolor="#6d28d9"]
+  INTERPRETING_RESPONSE -> HANDLING_COMMAND [style=dashed, color="#7c3aed"]
+  CONFIRMING_FIELD -> HANDLING_COMMAND [style=dashed, color="#7c3aed"]
+  REVIEWING_FORM -> HANDLING_COMMAND [label="USER_INTERRUPT\n(also how a failed pre-submit\ncheck re-asks the bad field)", style=dashed, color="#7c3aed", fontcolor="#6d28d9", constraint=false]
+  AWAITING_SUBMISSION_CONFIRMATION -> HANDLING_COMMAND [style=dashed, color="#7c3aed", constraint=false]
+  HANDLING_COMMAND -> ANNOUNCING_FIELD [label="REANNOUNCE\n(repeat · go back · skip)", color="#7c3aed", fontcolor="#6d28d9", constraint=false]
+
+  REVIEWING_FORM -> AWAITING_SUBMISSION_CONFIRMATION [label="REVIEW_DONE", color="#ea580c", fontcolor="#c2410c", penwidth=2]
+  AWAITING_SUBMISSION_CONFIRMATION -> REVIEWING_FORM [label="SUBMIT_REJECTED", constraint=false, color="#ea580c", fontcolor="#c2410c"]
+  AWAITING_SUBMISSION_CONFIRMATION -> SUBMITTING [label="SUBMIT_CONFIRMED\n(explicit “yes” only)", color="#c2410c", fontcolor="#9a3412", penwidth=3.2]
+  SUBMITTING -> COMPLETED [label="SUBMIT_OK", color="#15803d", fontcolor="#15803d", penwidth=2]
+  SUBMITTING -> REVIEWING_FORM [label="SUBMIT_FAIL", constraint=false, color="#ea580c", fontcolor="#c2410c"]
+  SUBMITTING -> REVIEWING_FORM [label="CAPTCHA_DETECTED\n(reserved)", constraint=false, style=dashed, color="#94a3b8", fontcolor="#64748b"]
+
+
+  COMPLETED -> note [style=invis]
+  CANCELLED -> note [style=invis]
+  ERROR -> note [style=invis]
+  SUBMITTING -> CANCELLED [style=invis]
+  {rank=same; COMPLETED; CANCELLED; ERROR}
+}
