@@ -32,6 +32,8 @@ export class SpeechOutput {
   private queue: SpeechSynthesisUtterance[] = []
   private state: TtsState = 'idle'
   private rate = 1
+  private voice: SpeechSynthesisVoice | null = null
+  private voiceSearched = false
   private resolveCurrent: (() => void) | null = null
   /**
    * Bumped by every speak() and stop(). Browsers report a cancelled utterance
@@ -62,9 +64,20 @@ export class SpeechOutput {
     }
   }
 
+  /** Prefer an English voice; browsers default to the OS voice (e.g. French). */
+  private pickVoice() {
+    if (this.voiceSearched) return
+    const voices = speechSynthesis.getVoices?.() ?? []
+    if (voices.length === 0) return // not loaded yet — retry on the next speak()
+    this.voiceSearched = true
+    const en = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
+    this.voice = en.find((v) => v.lang === 'en-US') ?? en[0] ?? null
+  }
+
   /** Speak text; resolves when finished, stopped, or errored. */
   speak(text: string): Promise<void> {
     this.stop()
+    this.pickVoice()
     const chunks = chunkText(text)
     if (chunks.length === 0) return Promise.resolve()
 
@@ -79,6 +92,8 @@ export class SpeechOutput {
           return
         }
         const u = new SpeechSynthesisUtterance(chunks[i])
+        u.lang = 'en-US'
+        if (this.voice) u.voice = this.voice
         u.rate = this.rate
         u.onend = () => speakNext(i + 1)
         u.onerror = () => speakNext(i + 1)
