@@ -90,6 +90,39 @@ export function splitOptionUtterance(text: string): string[] {
 
 const MULTI_THRESHOLD = 0.5
 
+interface CoverageMatch {
+  option: FieldOption
+  /** Token set of the option label — used to detect subset conflicts. */
+  toks: Set<string>
+  /** Position of the option's first token in the utterance (for ordering). */
+  pos: number
+}
+
+function isSubset(a: Set<string>, b: Set<string>): boolean {
+  for (const t of a) if (!b.has(t)) return false
+  return true
+}
+
+/**
+ * Coverage pass for multi-select: every option whose label tokens ALL appear
+ * in the utterance ("cooking travel music" -> cooking, travel, music). This
+ * catches space-separated lists that splitOptionUtterance cannot see.
+ */
+function coverageMatches(utterance: string, options: FieldOption[]): CoverageMatch[] {
+  const seq = normalizeOptionText(utterance).split(' ').filter(Boolean)
+  const uTok = new Set(seq)
+  const out: CoverageMatch[] = []
+  for (const o of options) {
+    const label = o.label?.trim() ? o.label : o.value
+    const ct = normalizeOptionText(label).split(' ').filter(Boolean)
+    if (ct.length === 0) continue
+    const cSet = new Set(ct)
+    if (![...cSet].every((t) => uTok.has(t))) continue
+    out.push({ option: o, toks: cSet, pos: Math.min(...ct.map((t) => seq.indexOf(t))) })
+  }
+  return out.sort((a, b) => a.pos - b.pos)
+}
+
 /**
  * Match an utterance against options. With `multi`, comma/"and"-separated
  * segments are matched independently (checkbox groups); otherwise the whole
@@ -105,6 +138,17 @@ export function matchOptions(
   if (!multi) {
     const { option, confidence, ambiguous } = matchSingleOption(utterance, options)
     return { values: option ? [option.value] : [], confidence, ambiguous }
+  }
+
+  // Multi: a bare list ("cooking travel music") covers several options at once.
+  const covered = coverageMatches(utterance, options)
+  if (covered.length >= 2) {
+    // Two covered options where one's tokens contain the other's ("Employed"
+    // vs "Self-employed") cannot both be intended — ask instead of guessing.
+    const ambiguous = covered.some((a, i) =>
+      covered.some((b, j) => i < j && (isSubset(a.toks, b.toks) || isSubset(b.toks, a.toks))),
+    )
+    return { values: covered.map((c) => c.option.value), confidence: 0.9, ambiguous }
   }
 
   // Multi: try the whole utterance first ("sports" alone), then segments.

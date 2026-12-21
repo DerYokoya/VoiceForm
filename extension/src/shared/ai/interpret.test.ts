@@ -70,6 +70,16 @@ const INTERESTS = field({
     { value: 'cooking', label: 'Cooking' },
   ],
 })
+const JOB_TYPES = field({
+  key: 'job_types',
+  label: 'Job types',
+  kind: 'checkbox',
+  options: [
+    { value: 'employed', label: 'Employed' },
+    { value: 'self-employed', label: 'Self-employed' },
+    { value: 'student', label: 'Student' },
+  ],
+})
 const ALL_FIELDS = [NAME, EMAIL, PHONE, DOB, COUNTRY, PROVINCE, EMPLOYMENT, INTERESTS]
 
 interface Row {
@@ -136,6 +146,11 @@ const TABLE: Row[] = [
   { name: 'checkbox two', utterance: 'sports and music', field: INTERESTS, expect: { intent: 'answer', values: ['sports', 'music'], value: 'sports, music' } },
   { name: 'checkbox three', utterance: 'technology, cooking and travel', field: INTERESTS, expect: { intent: 'answer', values: ['technology', 'cooking', 'travel'] } },
   { name: 'checkbox single', utterance: 'I like sports', field: INTERESTS, expect: { intent: 'answer', values: ['sports'] } },
+  { name: 'checkbox space list', utterance: 'cooking travel music', field: INTERESTS, expect: { intent: 'answer', values: ['cooking', 'travel', 'music'] } },
+  { name: 'checkbox mixed and list', utterance: 'cooking Sports and travel', field: INTERESTS, expect: { intent: 'answer', values: ['cooking', 'sports', 'travel'] } },
+  { name: 'checkbox two words', utterance: 'travel cooking', field: INTERESTS, expect: { intent: 'answer', values: ['travel', 'cooking'] } },
+  { name: 'checkbox subset ambiguous', utterance: 'self employed', field: JOB_TYPES, expect: { needsClarification: true, value: null } },
+  { name: 'checkbox subset disjoint', utterance: 'employed student', field: JOB_TYPES, expect: { intent: 'answer', values: ['employed', 'student'] } },
 
   // --- corrections ---
   { name: 'correction email', utterance: 'actually I meant dory at example dot com', field: EMAIL, expect: { intent: 'correction', value: 'dory@example.com' } },
