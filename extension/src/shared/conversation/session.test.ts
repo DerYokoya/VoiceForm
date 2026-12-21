@@ -359,6 +359,23 @@ describe('refreshFields (dependent options)', () => {
     expect(s.takeExtra('email')).toBe('e@x.com')
   })
 
+  it('re-asks a field whose options changed (dependent field)', () => {
+    const opts = (values: string[]) => values.map((v) => ({ value: v, label: v }))
+    const province = (values: string[]) => ({ ...field('province'), kind: 'select' as const, options: opts(values) })
+    const s = new SessionManager()
+    s.start({ id: 'f', fields: [field('country'), province(['QC', 'ON']), field('notes')] })
+    for (const k of ['country', 'province', 'notes']) {
+      s.markFilled(k)
+      s.advancePast(k)
+    }
+    expect(s.nextField()).toBeNull()
+
+    // Changing the country rebuilds the province options — the old answer is stale.
+    s.refreshFields([field('country'), province(['England', 'Scotland']), field('notes')])
+    expect(s.nextField()?.key).toBe('province')
+    expect(s.progress.done).toBe(2)
+  })
+
   it('is a no-op when inactive', () => {
     const s = new SessionManager()
     s.refreshFields(makeForm().fields)

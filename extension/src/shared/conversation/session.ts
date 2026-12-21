@@ -31,6 +31,11 @@ export interface SessionProgress {
   total: number
 }
 
+/** Signature of a field's option list — changes mean dependent answers may be stale. */
+function optionsKey(f: SerializableField): string {
+  return f.options.map((o) => `${o.value}${o.label}`).join('')
+}
+
 export class SessionManager {
   private _status: SessionStatus = 'inactive'
   private _form: SerializableForm | null = null
@@ -157,16 +162,31 @@ export class SessionManager {
   /**
    * Replace the field list mid-session (e.g. dependent options changed after a
    * fill). Progress is tracked by key, so filled/skipped answers survive as
-   * long as the keys are stable; extras for vanished fields are dropped.
+   * long as the keys are stable — EXCEPT a field whose option list changed
+   * (province options rebuilt after picking a country): its previous answer may
+   * no longer be valid, so it is un-marked and the cursor moves back to the
+   * earliest such field.
    */
   refreshFields(fields: SerializableField[]): void {
     if (!this.isActive) return
+    const prevByKey = new Map(this._fields.map((f) => [f.key, f]))
+    let earliestDirty = -1
+    fields.forEach((f, i) => {
+      const prev = prevByKey.get(f.key)
+      if (prev && optionsKey(prev) !== optionsKey(f)) {
+        this.filled.delete(f.key)
+        this.skipped.delete(f.key)
+        this.extras.delete(f.key)
+        if (earliestDirty < 0 || i < earliestDirty) earliestDirty = i
+      }
+    })
     this._fields = fields
     const keys = new Set(fields.map((f) => f.key))
     for (const key of [...this.extras.keys()]) {
       if (!keys.has(key)) this.extras.delete(key)
     }
     if (this.index > fields.length) this.index = fields.length
+    if (earliestDirty >= 0 && earliestDirty < this.index) this.index = earliestDirty
   }
 
   /** The next field that is neither filled nor skipped, or null when all are handled. */
