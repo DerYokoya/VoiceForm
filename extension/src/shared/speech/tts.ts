@@ -10,6 +10,25 @@ export interface TtsCallbacks {
 }
 
 const MAX_CHUNK = 200
+const HIGH_QUALITY_VOICE_HINTS = [
+  'neural',
+  'natural',
+  'enhanced',
+  'premium',
+  'wavenet',
+]
+
+function voiceScore(voice: SpeechSynthesisVoice): number {
+  const name = voice.name.toLowerCase()
+  const language = voice.lang.toLowerCase()
+  const qualityScore = HIGH_QUALITY_VOICE_HINTS.reduce(
+    (score, hint) => score + (name.includes(hint) ? 2 : 0),
+    0,
+  )
+  const usEnglishScore = language === 'en-us' ? 1 : 0
+  const googleUsEnglishScore = name.includes('google us english') ? 1 : 0
+  return qualityScore * 10 + usEnglishScore * 2 + googleUsEnglishScore
+}
 
 function chunkText(text: string): string[] {
   const sentences = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? [text]
@@ -64,14 +83,16 @@ export class SpeechOutput {
     }
   }
 
-  /** Prefer an English voice; browsers default to the OS voice (e.g. French). */
+  /** Prefer higher-quality English voices, then fall back to the browser default. */
   private pickVoice() {
     if (this.voiceSearched) return
     const voices = speechSynthesis.getVoices?.() ?? []
     if (voices.length === 0) return // not loaded yet — retry on the next speak()
     this.voiceSearched = true
-    const en = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
-    this.voice = en.find((v) => v.lang === 'en-US') ?? en[0] ?? null
+    const en = voices
+      .filter((v) => v.lang.toLowerCase().startsWith('en'))
+      .sort((a, b) => voiceScore(b) - voiceScore(a))
+    this.voice = en[0] ?? null
   }
 
   /** Speak text; resolves when finished, stopped, or errored. */

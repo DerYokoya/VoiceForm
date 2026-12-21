@@ -6,12 +6,17 @@ class FakeUtterance {
   onend: (() => void) | null = null
   onerror: (() => void) | null = null
   rate = 1
+  voice: SpeechSynthesisVoice | null = null
   constructor(public text: string) {}
 }
 
 const synth = {
   spoken: [] as FakeUtterance[],
   calls: [] as string[],
+  voices: [] as SpeechSynthesisVoice[],
+  getVoices() {
+    return this.voices
+  },
   speak(u: FakeUtterance) {
     this.spoken.push(u)
     this.calls.push('speak')
@@ -30,6 +35,7 @@ const synth = {
 beforeEach(() => {
   synth.spoken = []
   synth.calls = []
+  synth.voices = []
   const g = globalThis as Record<string, unknown>
   g.speechSynthesis = synth
   g.SpeechSynthesisUtterance = FakeUtterance
@@ -44,7 +50,40 @@ afterEach(() => {
 // Two sentences that exceed one chunk (200 chars), so the text is spoken as two utterances.
 const LONG = `${'First sentence '.repeat(9).trim()}. ${'Second sentence '.repeat(9).trim()}.`
 
+function voice(name: string, lang: string, defaultVoice = false): SpeechSynthesisVoice {
+  return {
+    default: defaultVoice,
+    lang,
+    localService: true,
+    name,
+    voiceURI: name,
+  }
+}
+
 describe('SpeechOutput', () => {
+  it('prefers a natural or neural English voice over a standard US English voice', () => {
+    const standardVoice = voice('English (United States)', 'en-US')
+    const naturalVoice = voice('Microsoft Aria Online (Natural)', 'en-US')
+    synth.voices = [standardVoice, naturalVoice]
+
+    void new SpeechOutput().speak('Hello there.')
+
+    expect(synth.spoken[0].voice).toBe(naturalVoice)
+  })
+
+  it('uses the best available English voice and leaves voice selection to the browser otherwise', () => {
+    const englishVoice = voice('English (United Kingdom)', 'en-GB')
+    synth.voices = [voice('French', 'fr-FR'), englishVoice]
+
+    void new SpeechOutput().speak('Hello there.')
+    expect(synth.spoken[0].voice).toBe(englishVoice)
+
+    synth.spoken = []
+    synth.voices = [voice('French', 'fr-FR', true)]
+    void new SpeechOutput().speak('Bonjour.')
+    expect(synth.spoken[0].voice).toBeNull()
+  })
+
   it('speaks chunks in order and resolves when the last one ends', async () => {
     const tts = new SpeechOutput()
     let done = false
