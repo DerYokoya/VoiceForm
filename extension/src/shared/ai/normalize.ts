@@ -154,23 +154,54 @@ function parseYear(text: string): number | null {
 
 /** Spoken email: "dory at example dot com" -> "dory@example.com". */
 export function normalizeSpokenEmail(text: string): string | null {
-  const t = text.trim().toLowerCase()
-  // "dory at example dot com" — capture local@domain.tld even with a prefix
-  // like "my email is" or "it's".
-  const m = t.match(/([a-z0-9][a-z0-9._-]*)\s+at\s+([a-z0-9-]+(?:\s+dot\s+[a-z0-9-]+)+)/)
-  if (m) {
-    const domain = m[2].replace(/\s+dot\s+/g, '.')
-    const candidate = `${m[1]}@${domain}`
-    return EMAIL_RE.test(candidate) ? candidate : null
+  let t = text.trim().toLowerCase()
+  if (!t) return null
+
+  // Spoken symbol words -> literal characters, so "john underscore smith at
+  // example dot com" and "dory at example.com" both work.
+  t = t
+    .replace(/\bunderscore\b/g, '_')
+    .replace(/\b(?:dash|hyphen)\b/g, '-')
+    .replace(/\b(?:dot|period)\b/g, '.')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  // Strip lead-ins ("my email is", "it's", ...) so they don't glue onto the
+  // local part. The lookahead keeps "email.dory@..." intact.
+  let prev = ''
+  while (t !== prev) {
+    prev = t
+    t = t
+      .replace(
+        /^(?:(?:my|the|an?|his|her|their|your)\s+)?e-?mail(?:\s+address)?\b(?=\s|:|$)\s*[:=-]?\s*(?:(?:is|are)\s+)?/,
+        '',
+      )
+      .replace(/^(?:it'?s|its|this is|i'?m|i am|yeah|yes|so|well|okay|ok)\s+/, '')
+      .trim()
   }
-  // Already an email, possibly with spaces: "dory @ example . com"
-  const squashed = t.replace(/\s*(?:@|dot|period)\s*/g, (s) => (s.includes('@') ? '@' : '.')).replace(/\s+/g, '')
-  const at = squashed.indexOf('@')
-  if (at > 0) {
-    const candidate = squashed
-    return EMAIL_RE.test(candidate) ? candidate : null
+
+  // Separator: a literal @ or the word "at".
+  const atIdx = t.indexOf('@')
+  const atWord = atIdx === -1 ? /\bat\b/.exec(t) : null
+  if (atIdx <= 0 && (!atWord || atWord.index === 0)) {
+    // No separator — only a bare address can still be valid.
+    const squashed = t.replace(/\s+/g, '')
+    return EMAIL_RE.test(squashed) ? squashed : null
   }
-  const candidate = t.replace(/\s+/g, '')
+
+  const localRaw = atIdx > 0 ? t.slice(0, atIdx) : t.slice(0, atWord!.index)
+  const domainRaw = atIdx > 0 ? t.slice(atIdx + 1) : t.slice(atWord!.index + atWord![0].length)
+
+  const local = localRaw.replace(/[^a-z0-9._\-+'+]/g, '')
+  // Take only the leading domain-shaped run so trailing words ("... dot com
+  // please") are dropped instead of glued on.
+  const domain = domainRaw
+    .trim()
+    .replace(/\s*\.\s*/g, '.')
+    .match(/^[a-z0-9-]+(?:\.[a-z0-9-]+)*/)?.[0]
+
+  if (!local || !domain) return null
+  const candidate = `${local}@${domain}`
   return EMAIL_RE.test(candidate) ? candidate : null
 }
 

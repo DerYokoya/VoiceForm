@@ -102,6 +102,15 @@ const TABLE: Row[] = [
   { name: 'spoken email with prefix', utterance: 'my email is john.smith at gmail dot com', field: EMAIL, expect: { intent: 'answer', value: 'john.smith@gmail.com' } },
   { name: 'typed email', utterance: 'jane@example.org', field: EMAIL, expect: { intent: 'answer', value: 'jane@example.org' } },
   { name: 'bad email', utterance: 'not an email', field: EMAIL, expect: { needsClarification: true, value: null } },
+  { name: 'email literal dot in domain', utterance: 'dory at example.com', field: EMAIL, expect: { intent: 'answer', value: 'dory@example.com' } },
+  { name: 'email spaced at-sign', utterance: 'dory @ example . com', field: EMAIL, expect: { intent: 'answer', value: 'dory@example.com' } },
+  { name: 'email underscore', utterance: 'john underscore smith at example dot com', field: EMAIL, expect: { intent: 'answer', value: 'john_smith@example.com' } },
+  { name: 'email dash', utterance: 'mary dash jane at example dot com', field: EMAIL, expect: { intent: 'answer', value: 'mary-jane@example.com' } },
+  { name: 'email apostrophe', utterance: "o'brien at example dot com", field: EMAIL, expect: { intent: 'answer', value: "o'brien@example.com" } },
+  { name: 'email its-prefix', utterance: "it's dory at example dot com", field: EMAIL, expect: { intent: 'answer', value: 'dory@example.com' } },
+  { name: 'email colon prefix', utterance: 'email: dory at example dot com', field: EMAIL, expect: { intent: 'answer', value: 'dory@example.com' } },
+  { name: 'email trailing word', utterance: 'dory at example dot com please', field: EMAIL, expect: { intent: 'answer', value: 'dory@example.com' } },
+  { name: 'email ambiguous domain asks', utterance: 'dory at mail example dot com', field: EMAIL, expect: { needsClarification: true, value: null } },
 
   // --- phone normalization ---
   { name: 'spoken phone', utterance: 'five one four five five five zero one zero zero', field: PHONE, expect: { intent: 'answer', value: '5145550100' } },
