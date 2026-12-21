@@ -121,6 +121,8 @@ const TABLE: Row[] = [
   { name: 'email colon prefix', utterance: 'email: dory at example dot com', field: EMAIL, expect: { intent: 'answer', value: 'dory@example.com' } },
   { name: 'email trailing word', utterance: 'dory at example dot com please', field: EMAIL, expect: { intent: 'answer', value: 'dory@example.com' } },
   { name: 'email ambiguous domain asks', utterance: 'dory at mail example dot com', field: EMAIL, expect: { needsClarification: true, value: null } },
+  { name: 'email stray a separator', utterance: 'add a gmail.com', field: EMAIL, expect: { intent: 'answer', value: 'add@gmail.com' } },
+  { name: 'email stray a with dot com', utterance: 'dory a gmail dot com', field: EMAIL, expect: { intent: 'answer', value: 'dory@gmail.com' } },
 
   // --- phone normalization ---
   { name: 'spoken phone', utterance: 'five one four five five five zero one zero zero', field: PHONE, expect: { intent: 'answer', value: '5145550100' } },

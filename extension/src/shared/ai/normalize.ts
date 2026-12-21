@@ -180,29 +180,37 @@ export function normalizeSpokenEmail(text: string): string | null {
       .trim()
   }
 
-  // Separator: a literal @ or the word "at".
+  // Separator candidates: a literal @, the word "at", or a stray "a" (STT
+  // often hears "at" as "a" — "add a gmail.com" -> add@gmail.com). Each is
+  // tried left to right; the first that yields a valid email wins.
+  const seps: { index: number; length: number }[] = []
   const atIdx = t.indexOf('@')
-  const atWord = atIdx === -1 ? /\bat\b/.exec(t) : null
-  if (atIdx <= 0 && (!atWord || atWord.index === 0)) {
-    // No separator — only a bare address can still be valid.
+  if (atIdx > 0) seps.push({ index: atIdx, length: 1 })
+  for (const m of t.matchAll(/\b(?:at|a)\b/g)) {
+    if (m.index !== undefined && m.index > 0) seps.push({ index: m.index, length: m[0].length })
+  }
+  seps.sort((x, y) => x.index - y.index)
+  if (seps.length === 0) {
     const squashed = t.replace(/\s+/g, '')
     return EMAIL_RE.test(squashed) ? squashed : null
   }
 
-  const localRaw = atIdx > 0 ? t.slice(0, atIdx) : t.slice(0, atWord!.index)
-  const domainRaw = atIdx > 0 ? t.slice(atIdx + 1) : t.slice(atWord!.index + atWord![0].length)
-
-  const local = localRaw.replace(/[^a-z0-9._\-+'+]/g, '')
-  // Take only the leading domain-shaped run so trailing words ("... dot com
-  // please") are dropped instead of glued on.
-  const domain = domainRaw
-    .trim()
-    .replace(/\s*\.\s*/g, '.')
-    .match(/^[a-z0-9-]+(?:\.[a-z0-9-]+)*/)?.[0]
-
-  if (!local || !domain) return null
-  const candidate = `${local}@${domain}`
-  return EMAIL_RE.test(candidate) ? candidate : null
+  for (const sep of seps) {
+    const local = t
+      .slice(0, sep.index)
+      .replace(/[^a-z0-9._\-+'+]/g, '')
+    // Take only the leading domain-shaped run so trailing words
+    // ("... dot com please") are dropped instead of glued on.
+    const domain = t
+      .slice(sep.index + sep.length)
+      .trim()
+      .replace(/\s*\.\s*/g, '.')
+      .match(/^[a-z0-9-]+(?:\.[a-z0-9-]+)*/)?.[0]
+    if (!local || !domain) continue
+    const candidate = `${local}@${domain}`
+    if (EMAIL_RE.test(candidate)) return candidate
+  }
+  return null
 }
 
 /** Spoken phone: keep digits and a leading +, drop everything else. */
