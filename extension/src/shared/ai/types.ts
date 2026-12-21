@@ -12,6 +12,7 @@ import type { SerializableField } from '../browser/forms'
 
 export type AssistantCommand =
   | 'go_back'
+  | 'goto'
   | 'skip'
   | 'repeat'
   | 'explain'
@@ -38,6 +39,8 @@ export interface Interpretation {
   /** True when the controller should ask a clarifying question, never guess. */
   needsClarification: boolean
   command?: AssistantCommand
+  /** Target field key for the 'goto' command ("go to email"). */
+  commandTarget?: string
   /** Suggested clarifying question to speak when needsClarification is set. */
   clarification?: string
   /** Simplified explanation, used by the 'explain' command and confused utterances. */

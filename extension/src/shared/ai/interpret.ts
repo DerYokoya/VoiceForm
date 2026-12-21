@@ -1,6 +1,6 @@
 import type { SerializableField } from '../browser/forms'
 import { validateAnswer } from '../conversation/validate'
-import { detectCommand, stripCorrectionPrefix } from './commands'
+import { detectCommand, detectGotoField, stripCorrectionPrefix } from './commands'
 import {
   EMAIL_RE,
   TEL_RE,
@@ -131,6 +131,22 @@ export function interpretLocally(
     return interp
   }
 
+  // "go to email" / "jump to the province field": jump the cursor to a named
+  // field instead of answering the current one.
+  const goto = detectGotoField(text, fields)
+  if (goto) {
+    if (goto.key) {
+      const interp = base('command', 0.95)
+      interp.command = 'goto'
+      interp.commandTarget = goto.key
+      interp.needsClarification = false
+      return interp
+    }
+    return clarify(
+      `I couldn't find a field called "${goto.target}". The fields are: ${fields.map((f) => f.label).join(', ')}.`,
+    )
+  }
+
   const normalized = normalizeForField(text, field)
   if (!normalized) {
     // A correction that does not fit this field keeps its intent so the
@@ -221,6 +237,7 @@ export function postProcess(
     confidence,
     needsClarification: raw.needsClarification === true || confidence < CONFIDENCE_THRESHOLD,
     command: raw.command ?? undefined,
+    commandTarget: typeof raw.commandTarget === 'string' ? raw.commandTarget : undefined,
     clarification: typeof raw.clarification === 'string' ? raw.clarification : undefined,
     explanation: typeof raw.explanation === 'string' ? raw.explanation : undefined,
   }

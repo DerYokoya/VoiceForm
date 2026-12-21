@@ -101,6 +101,10 @@ const TABLE: Row[] = [
   { name: 'next', utterance: 'next', field: PHONE, expect: { intent: 'command', command: 'next' } },
   { name: 'cancel', utterance: 'cancel', field: NAME, expect: { intent: 'command', command: 'cancel' } },
   { name: 'stop', utterance: 'stop', field: NAME, expect: { intent: 'command', command: 'cancel' } },
+  { name: 'goto email', utterance: 'go to email', field: NAME, fields: ALL_FIELDS, expect: { intent: 'command', command: 'goto', commandTarget: 'email' } },
+  { name: 'goto province', utterance: 'jump to the province field', field: NAME, fields: ALL_FIELDS, expect: { intent: 'command', command: 'goto', commandTarget: 'province' } },
+  { name: 'goto back to', utterance: 'go back to date of birth', field: INTERESTS, fields: ALL_FIELDS, expect: { intent: 'command', command: 'goto', commandTarget: 'dob' } },
+  { name: 'goto unknown field', utterance: 'go to the moon', field: NAME, fields: ALL_FIELDS, expect: { needsClarification: true } },
 
   // --- free text, noisy ---
   { name: 'plain name', utterance: 'Jane Doe', field: NAME, expect: { intent: 'answer', value: 'Jane Doe' } },
@@ -135,6 +139,10 @@ const TABLE: Row[] = [
   { name: 'month name date', utterance: 'march 15 1985', field: DOB, expect: { intent: 'answer', value: '1985-03-15' } },
   { name: 'numeric date', utterance: '03/15/1990', field: DOB, expect: { intent: 'answer', value: '1990-03-15' } },
   { name: 'day-first numeric', utterance: '15/03/1990', field: DOB, expect: { intent: 'answer', value: '1990-03-15' } },
+  { name: 'year first date', utterance: '1992 May 5th', field: DOB, expect: { intent: 'answer', value: '1992-05-05' } },
+  { name: 'leading filler date', utterance: 'so march 3rd 1990', field: DOB, expect: { intent: 'answer', value: '1990-03-03' } },
+  { name: 'numeric date trailing word', utterance: '03/15/1990 clock', field: DOB, expect: { intent: 'answer', value: '1990-03-15' } },
+  { name: 'iso date trailing words', utterance: '1990-03-03 born', field: DOB, expect: { intent: 'answer', value: '1990-03-03' } },
   { name: 'ambiguous partial date', utterance: 'the nineteenth', field: DOB, expect: { needsClarification: true, value: null } },
   { name: 'impossible date', utterance: 'February thirtieth two thousand', field: DOB, expect: { needsClarification: true, value: null } },
 

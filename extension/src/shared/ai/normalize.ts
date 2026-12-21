@@ -93,35 +93,54 @@ export function parseSpokenDate(text: string): string | null {
   const t = text.trim().toLowerCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ')
   if (!t) return null
 
-  // ISO or numeric formats.
+  // Try the whole utterance first, then peel leading/trailing filler one word
+  // at a time so STT artifacts ("May 3rd 2020 o'clock", "03/15/1990 clock",
+  // "so march 3rd 1990") still parse. Single-token candidates cover ISO dates.
+  const words = t.split(' ')
+  for (let lead = 0; lead <= 2; lead++) {
+    for (let end = words.length; end >= lead + 1; end--) {
+      const cand = words.slice(lead, end).join(' ')
+      const r = parseNumericDate(cand) ?? parseMonthNameDate(cand)
+      if (r) return r
+    }
+  }
+
+  return null
+}
+
+/** ISO and numeric date formats ("1990-03-03", "03/15/1990", "15-03-1990"). */
+function parseNumericDate(t: string): string | null {
   let m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/)
   if (m) return iso(+m[1], +m[2], +m[3])
 
   m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/)
-  if (m) {
-    const a = +m[1]
-    const b = +m[2]
-    let y = +m[3]
-    if (y < 100) y += y < 50 ? 2000 : 1900
-    // Ambiguous d/m vs m/d: whichever number is >12 must be the day.
-    let month: number
-    let day: number
-    if (a > 12 && b <= 12) {
-      day = a
-      month = b
-    } else {
-      month = a
-      day = b
-    }
-    return iso(y, month, day)
+  if (!m) return null
+  const a = +m[1]
+  const b = +m[2]
+  let y = +m[3]
+  if (y < 100) y += y < 50 ? 2000 : 1900
+  // Ambiguous d/m vs m/d: whichever number is >12 must be the day.
+  let month: number
+  let day: number
+  if (a > 12 && b <= 12) {
+    day = a
+    month = b
+  } else {
+    month = a
+    day = b
   }
+  return iso(y, month, day)
+}
 
-  // "March 3rd 1990" / "March third nineteen ninety" / "3 March 1990"
+/** Parse "May 3rd 2020", "3 May 2020" or "2020 May 3rd" (already lowercased). */
+function parseMonthNameDate(t: string): string | null {
   const monthFirst = t.match(/^([a-z]+)\s+(.+?)\s+(\d{4}|[a-z ]+)$/)
   const dayFirst = t.match(/^(.+?)\s+([a-z]+)\s+(\d{4}|[a-z ]+)$/)
+  const yearFirst = t.match(/^(\d{4})\s+([a-z]+)\s+(.+)$/)
   for (const pair of [
     monthFirst ? ([monthFirst[2], monthFirst[1], monthFirst[3]] as const) : null,
     dayFirst ? ([dayFirst[1], dayFirst[2], dayFirst[3]] as const) : null,
+    yearFirst ? ([yearFirst[3], yearFirst[2], yearFirst[1]] as const) : null,
   ]) {
     if (!pair) continue
     const [dayStr, monStr, yearStr] = pair

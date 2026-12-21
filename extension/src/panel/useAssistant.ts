@@ -268,7 +268,7 @@ export function useAssistant() {
           if (!alive(runId)) return
 
           if (interp.intent === 'command' && interp.command) {
-            await runCommand(interp.command, pending.field)
+            await runCommand(interp.command, pending.field, interp.commandTarget)
             return
           }
 
@@ -593,7 +593,7 @@ export function useAssistant() {
   }, [dropPendingAnswers, haltActivity])
 
   const runCommand = useCallback(
-    async (command: NonNullable<Interpretation['command']>, field: SerializableField | null) => {
+    async (command: NonNullable<Interpretation['command']>, field: SerializableField | null, commandTarget?: string) => {
       const runId = runIdRef.current
       const session = sessionRef.current
       // Enter HANDLING_COMMAND (valid from LISTENING and INTERPRETING_RESPONSE), then resolve.
@@ -634,6 +634,17 @@ export function useAssistant() {
             else push('system', 'There is no previous answer to change.')
           }
           go('REANNOUNCE')
+          return
+        }
+        case 'goto': {
+          const dest = commandTarget ? session.fields.find((f) => f.key === commandTarget) : null
+          if (session.isActive && dest && session.rewindTo(dest.key)) {
+            setProgress(session.progress)
+            go('REANNOUNCE')
+          } else {
+            push('system', 'I could not find that field.')
+            go('COMMAND_DONE')
+          }
           return
         }
         case 'skip':
