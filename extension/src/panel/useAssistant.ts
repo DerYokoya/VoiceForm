@@ -151,9 +151,11 @@ export function useAssistant() {
   const announceText = useCallback((field: SerializableField) => {
     const req = field.required ? ' (required)' : ''
     const opts =
-      field.options.length > 1
-        ? ` Options: ${field.options.map((o) => o.label).join(', ')}.`
-        : ''
+      field.options.length > 8
+        ? ` There are ${field.options.length} options. Say "what are my options" to hear them.`
+        : field.options.length > 1
+          ? ` Options: ${field.options.map((o) => o.label).join(', ')}.`
+          : ''
     return `Next question: ${field.label}${req}.${opts} Your answer?`
   }, [])
 
@@ -179,7 +181,8 @@ export function useAssistant() {
             const forms = await send<SerializableForm[] | { error: string }>({ type: 'GET_FORMS' })
             if (!alive(runId)) return
             if (!Array.isArray(forms)) throw new Error(forms.error)
-            const form = forms[0]
+            // The largest form, so a header search box is not mistaken for the real one.
+            const form = [...forms].sort((a, b) => b.fields.length - a.fields.length)[0]
             if (!form || form.fields.length === 0) {
               push('assistant', 'No supported form found on this page.')
               go('NO_FORM')
@@ -462,13 +465,19 @@ export function useAssistant() {
             }
           }
 
-          const answered = values.filter((v) => v.value.trim() !== '')
+          const byKey = new Map(s.fields.map((f) => [f.key, f]))
+          const answered = values.flatMap((v) => {
+            const f = byKey.get(v.key)
+            if (!f || !v.value.trim()) return []
+            const text = f.options.find((o) => o.value === v.value)?.label ?? v.value
+            return [{ label: f.label, value: text }]
+          })
           const summary =
             answered.length > 0
               ? `Here's what I have: ${answered.map((v) => `${v.label}: ${v.value}`).join('. ')}.`
               : 'I did not capture any answers.'
           push('assistant', summary)
-          await speak(summary.length > 300 ? 'Here is a summary of your answers.' : summary)
+          await speak(summary)
           if (!alive(runId)) return
           go('REVIEW_DONE')
           return

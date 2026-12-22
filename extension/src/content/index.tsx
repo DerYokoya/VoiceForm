@@ -23,6 +23,10 @@ function currentValue(field: FormField): string {
         .map((i) => i.value)
         .join(', ')
     }
+    if (el.type === 'radio' && el.name) {
+      const picked = root.querySelector<HTMLInputElement>(`input[type="radio"][name="${CSS.escape(el.name)}"]:checked`)
+      return picked?.value ?? ''
+    }
     return el.checked ? el.value : ''
   }
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
@@ -62,13 +66,18 @@ chrome.runtime.onMessage.addListener((message: Message, _sender, sendResponse) =
         return true
       }
       case 'SUBMIT_FORM': {
-        const formEl = document.getElementById(message.formId)
-        if (!(formEl instanceof HTMLFormElement)) {
-          sendResponse({ ok: false, error: `form not found: ${message.formId}` })
+        const forms = [...document.querySelectorAll('form')]
+        const formEl = forms.find((f, i) => (f.getAttribute('id') || `form-${i}`) === message.formId)
+        if (!formEl) {
+          sendResponse({ ok: false, error: 'This page has no submit action I can use. Please submit it yourself.' })
+          return true
+        }
+        if (!formEl.noValidate && !formEl.checkValidity()) {
+          sendResponse({ ok: false, error: 'The page rejected one or more values.' })
           return true
         }
         const button = formEl.querySelector<HTMLButtonElement | HTMLInputElement>(
-          'button[type="submit"], input[type="submit"]',
+          'button[type="submit"], button:not([type]), input[type="submit"], input[type="image"]',
         )
         if (button) button.click()
         else formEl.requestSubmit()

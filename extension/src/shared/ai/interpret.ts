@@ -1,5 +1,5 @@
 import type { SerializableField } from '../browser/forms'
-import { validateAnswer } from '../conversation/validate'
+import { isRealDate, validateAnswer } from '../conversation/validate'
 import { detectCommand, detectGotoField, stripCorrectionPrefix } from './commands'
 import {
   EMAIL_RE,
@@ -89,9 +89,9 @@ export function normalizeForField(raw: string, field: SerializableField): { valu
       return phone ? { value: phone } : null
     }
     case 'date': {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))) return { value: text }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(text) && isRealDate(text)) return { value: text }
       const parsed = parseSpokenDate(text)
-      return parsed ? { value: parsed } : null
+      return parsed && isRealDate(parsed) ? { value: parsed } : null
     }
     case 'select':
     case 'radio': {
@@ -99,6 +99,9 @@ export function normalizeForField(raw: string, field: SerializableField): { valu
       return m.values.length === 1 && !m.ambiguous ? { value: m.values[0] } : null
     }
     case 'checkbox': {
+      if (field.options.length === 1 && /^(yes|yeah|yep|i agree|i accept|check it)[.!]?$/i.test(text)) {
+        return { values: [field.options[0].value] }
+      }
       const m = matchOptions(text, field.options, true)
       return m.values.length > 0 && !m.ambiguous ? { values: m.values } : null
     }

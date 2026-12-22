@@ -18,11 +18,15 @@ const COMMANDS: [RegExp, AssistantCommand][] = [
   [/^next\b/i, 'next'],
 ]
 
+/** What may follow a command phrase and still leave it a command. */
+const COMMAND_TAIL = /^(?:[\s,.!?]+(?:please|that|this|it|the|question|field|one|form|session|again|now|for me|thanks))*[\s,.!?]*$/i
+
 /** Returns the command for an utterance, or null when it is not a command. */
 export function detectCommand(text: string): AssistantCommand | null {
   const t = text.trim()
   for (const [re, cmd] of COMMANDS) {
-    if (re.test(t)) return cmd
+    const match = t.match(re)
+    if (match && COMMAND_TAIL.test(t.slice(match[0].length))) return cmd
   }
   return null
 }
@@ -71,8 +75,9 @@ export function stripCorrectionPrefix(text: string): { text: string; corrected: 
 
 /** Yes/no interpretation for the submission confirmation step. */
 export function interpretYesNo(text: string): 'confirm' | 'reject' | 'unclear' {
-  const t = text.trim().toLowerCase()
-  if (/^(yes|yeah|yep|yup|sure|submit|send|confirm|do it|go ahead|correct|affirmative)/.test(t)) return 'confirm'
-  if (/^(no|nope|wait|stop|not yet|go back|review|negative|cancel)/.test(t)) return 'reject'
-  return 'unclear'
+  const t = text.trim().toLowerCase().replace(/[.,!?]/g, '').replace(/\s+/g, ' ')
+  if (/\b(no|nope|not|don'?t|wait|stop|cancel|back|review|change|negative)\b/.test(t)) return 'reject'
+  const yes = '(yes|yeah|yep|yup|sure|submit|send|confirm|confirmed|do it|go ahead|correct|affirmative)'
+  const filler = '(please|it|the form|now|thanks|thank you)'
+  return new RegExp(`^${yes}( (${yes}|${filler}))*$`).test(t) ? 'confirm' : 'unclear'
 }

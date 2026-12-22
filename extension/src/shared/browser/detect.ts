@@ -17,13 +17,27 @@ const FIELD_SELECTOR = 'input, select, textarea'
 type FillableElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
 /** Autocomplete tokens that mark authentication/credential fields — never filled. */
-const AUTH_AUTOCOMPLETE = /(?:^|\s)(?:current-password|new-password|one-time-code|cc-|username)(?:\s|$)/
+const AUTH_AUTOCOMPLETE = /(?:^|\s)(?:current-password|new-password|one-time-code|cc-[a-z-]+|username)(?:\s|$)/
+const SECRET_NAME = /passw|cvv|cvc|card.?num|credit.?card|\bssn\b|social.?(security|insurance)/i
 
 function isFillable(el: Element): el is FillableElement {
   if (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) return true
   if (!(el instanceof HTMLInputElement) || SKIP_INPUT_TYPES.has(el.type)) return false
   const autocomplete = el.getAttribute('autocomplete') ?? ''
-  return !AUTH_AUTOCOMPLETE.test(autocomplete)
+  if (AUTH_AUTOCOMPLETE.test(autocomplete.toLowerCase())) return false
+  return !SECRET_NAME.test(`${el.name} ${el.id}`)
+}
+
+/** Hidden fields are often spam traps; never ask about or fill what a sighted user cannot see. */
+function isHidden(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): boolean {
+  if (!(el instanceof HTMLSelectElement) && el.readOnly) return true
+  // Styled radios/checkboxes often hide the input itself, so start at the parent for those.
+  const styled = el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')
+  for (let node: Element | null = styled ? el.parentElement : el; node; node = node.parentElement) {
+    const style = getComputedStyle(node)
+    if (node.hasAttribute('hidden') || style.display === 'none' || style.visibility === 'hidden') return true
+  }
+  return false
 }
 
 function toKind(el: FillableElement): FieldKind {
@@ -52,13 +66,11 @@ function labelFor(el: HTMLElement): string {
     if (label?.textContent?.trim()) return label.textContent.trim()
   }
   const wrapping = el.closest('label')
-  if (wrapping?.textContent?.trim()) {
-    // For radio/checkbox the wrapping label is the option label, not the group label.
-    const input = wrapping.querySelector('input')
-    if (!(input instanceof HTMLInputElement && (input.type === 'radio' || input.type === 'checkbox'))) {
-      return wrapping.textContent.trim()
-    }
-    return wrapping.textContent.trim()
+  if (wrapping) {
+    const clone = wrapping.cloneNode(true) as HTMLElement
+    clone.querySelectorAll('input, select, textarea').forEach((n) => n.remove())
+    const text = clone.textContent?.trim()
+    if (text) return text
   }
   return (
     el.getAttribute('aria-label') ??
@@ -106,7 +118,7 @@ function describeElement(el: FillableElement, key: string): FormField {
     const group = radioCheckboxGroup(el as HTMLInputElement, kind)
     return {
       ...base,
-      label: base.group ?? base.label,
+      label: base.group ?? (group.length > 1 ? el.name.replace(/[_-]+/g, ' ') : base.label),
       required: group.some((g) => g.required),
       options: group.map((g) => ({
         value: g.value || g.id || g.name,
@@ -166,8 +178,9 @@ export function detectForms(root: Document | HTMLElement = document): DetectedFo
       : [root instanceof Document ? root.body : root].filter(Boolean)
 
   return targets.map((container, i) => {
-    const formId = container.id || `form-${i}`
-    const elements = [...container.querySelectorAll(FIELD_SELECTOR)].filter(isFillable)
+    // getAttribute: an input named "id" would shadow form.id
+    const formId = container.getAttribute('id') || `form-${i}`
+    const elements = [...container.querySelectorAll(FIELD_SELECTOR)].filter(isFillable).filter((el) => !isHidden(el))
     const seenGroups = new Set<string>()
     const fields: FormField[] = []
 
