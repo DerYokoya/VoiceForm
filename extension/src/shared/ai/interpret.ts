@@ -8,7 +8,7 @@ import {
   normalizeSpokenPhone,
   parseSpokenDate,
 } from './normalize'
-import { matchOptions } from './options'
+import { matchOptions, matchSingleOption } from './options'
 import { clientFromEnv } from './llm'
 import type {
   AdditionalFieldAnswer,
@@ -110,19 +110,16 @@ export function normalizeForField(raw: string, field: SerializableField): { valu
   }
 }
 
-/** Deterministic local interpreter — no network, no guessing. */
-export function interpretLocally(
-  utterance: string,
+/**
+ * Deterministic command matching, shared by the local interpreter and the
+ * pre-LLM check in interpretUtterance. Returns null when `text` is not a
+ * command or a goto target.
+ */
+function matchCommand(
+  text: string,
   field: SerializableField,
-  fields: SerializableField[] = [field],
-): Interpretation {
-  const raw = utterance.trim()
-  if (!raw) return clarify('I did not hear anything. Could you say that again?')
-
-  // Correction prefix: "actually I meant X" — interpret the remainder as the answer.
-  const { text, corrected } = stripCorrectionPrefix(raw)
-  if (!text) return clarify('What would you like to change it to?')
-
+  fields: SerializableField[],
+): Interpretation | null {
   const command = detectCommand(text)
   if (command) {
     const interp = base('command', 0.95)
@@ -149,6 +146,24 @@ export function interpretLocally(
       `I couldn't find a field called "${goto.target}". The fields are: ${fields.map((f) => f.label).join(', ')}.`,
     )
   }
+  return null
+}
+
+/** Deterministic local interpreter — no network, no guessing. */
+export function interpretLocally(
+  utterance: string,
+  field: SerializableField,
+  fields: SerializableField[] = [field],
+): Interpretation {
+  const raw = utterance.trim()
+  if (!raw) return clarify('I did not hear anything. Could you say that again?')
+
+  // Correction prefix: "actually I meant X" — interpret the remainder as the answer.
+  const { text, corrected } = stripCorrectionPrefix(raw)
+  if (!text) return clarify('What would you like to change it to?')
+
+  const command = matchCommand(text, field, fields)
+  if (command) return command
 
   const normalized = normalizeForField(text, field)
   if (!normalized) {
@@ -245,6 +260,18 @@ export function postProcess(
     explanation: typeof raw.explanation === 'string' ? raw.explanation : undefined,
   }
 
+  // A 'goto' target may arrive as a label ("phone number") rather than a key;
+  // resolve it against the field list so the caller can look it up directly.
+  if (interp.command === 'goto' && interp.commandTarget && !fields.some((f) => f.key === interp.commandTarget)) {
+    const m = matchSingleOption(
+      interp.commandTarget,
+      fields.map((f) => ({ value: f.key, label: f.label })),
+    )
+    if (m.option && !m.ambiguous && m.confidence >= CONFIDENCE_THRESHOLD) {
+      interp.commandTarget = m.option.value
+    }
+  }
+
   if (intent === 'command') {
     interp.needsClarification = false
     return interp
@@ -293,6 +320,15 @@ export async function interpretUtterance(
 ): Promise<Interpretation> {
   const fields = opts.fields ?? [field]
   const req: InterpretRequest = { utterance, field, fields }
+
+  // Commands are deterministic and must never depend on the network: detect
+  // them before the LLM call. This also covers 'goto', which the endpoint
+  // schema cannot express.
+  const { text } = stripCorrectionPrefix(utterance.trim())
+  if (text) {
+    const cmd = matchCommand(text, field, fields)
+    if (cmd) return cmd
+  }
 
   const client = opts.client === undefined ? defaultClient() : opts.client
   if (client) {

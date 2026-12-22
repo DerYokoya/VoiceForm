@@ -318,6 +318,21 @@ describe('interpretUtterance', () => {
     })
     expect(out.value).toBe('CA')
   })
+
+  it('detects commands deterministically without calling the client', async () => {
+    let called = false
+    const client = async () => {
+      called = true
+      return { intent: 'answer' as const, value: 'x', confidence: 0.9, needsClarification: false }
+    }
+    const out = await interpretUtterance('go to phone number', EMPLOYMENT, {
+      fields: ALL_FIELDS,
+      client,
+    })
+    expect(called).toBe(false)
+    expect(out.command).toBe('goto')
+    expect(out.commandTarget).toBe('phone')
+  })
 })
 
 describe('parseSpokenDate', () => {

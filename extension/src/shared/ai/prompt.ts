@@ -20,6 +20,7 @@ export const INTERPRET_JSON_SCHEMA = {
       'confidence',
       'needsClarification',
       'command',
+      'commandTarget',
       'clarification',
       'explanation',
       'additionalFields',
@@ -31,8 +32,9 @@ export const INTERPRET_JSON_SCHEMA = {
       needsClarification: { type: 'boolean' },
       command: {
         type: ['string', 'null'],
-        enum: ['go_back', 'skip', 'repeat', 'explain', 'list_options', 'next', 'cancel', null],
+        enum: ['go_back', 'skip', 'repeat', 'explain', 'list_options', 'next', 'cancel', 'goto', null],
       },
+      commandTarget: { type: ['string', 'null'] },
       clarification: { type: ['string', 'null'] },
       explanation: { type: ['string', 'null'] },
       additionalFields: {
@@ -57,7 +59,7 @@ The user may have speech-recognition errors, fillers ("um", "so"), or speak valu
 Rules:
 - intent "answer": the utterance answers the current field. Put the raw interpreted value in "value".
 - intent "correction": the user is fixing a previous answer ("actually I meant ..."). Same handling as answer.
-- intent "command": a navigation request. Set "command" to one of: go_back, skip, repeat, explain, list_options, next, cancel.
+- intent "command": a navigation request. Set "command" to one of: go_back, skip, repeat, explain, list_options, next, cancel, goto. For "goto" ("go to email", "jump to the phone field"), set "commandTarget" to the matching field's key from otherFields.
 - intent "unknown": gibberish, off-topic, or too ambiguous to use. Set needsClarification true.
 - For option fields, prefer the exact option label/value when one clearly matches.
 - Never invent data. If a value for another field is clearly present in the utterance, add it to additionalFields using that field's key. Do not guess missing parts.
