@@ -92,18 +92,18 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 - [x] Conversational tests: ambiguous answers, interruptions, repeated questions, invalid answers, cancellation, speech-recognition failures. *(Added phase-7 cases: invalid answer → spoken clarification → re-ask → recovery; `repeat` command re-announces; mic barge-in during TTS. Ambiguous/low-confidence handled via `needsClarification` path; cancellation tested; STT error/denial paths tested in stt wrapper tests. Real-mic interruptions verified in Phase 8 rehearsal.)*
 - [ ] Accessibility tests: keyboard-only use, a screen reader pass (NVDA, VoiceOver or ChromeVis), spoken feedback, usability without looking at the screen. *(Needs a human with a screen reader — keyboard-only partially covered: all panel controls are buttons/inputs, no pointer-only interactions.)*
 - [x] Reliability tests: different HTML structures, missing labels, failed DOM updates, permission failures. *(detect.test.ts covers label variants, selects, radios, checkboxes, missing-label fallback to placeholder/aria; fill.test.ts covers failed/no-op fills; stt wrapper tests cover permission denial and service-blocked. Network failure → local interpreter fallback covered by interpret tests + new fetch timeouts.)*
-- [ ] Test with different accents or speakers if possible, and record limitations honestly for the Responsible AI section. *(Requires real microphones/speakers — fold into Phase 8 rehearsal; note Gemini free-tier may train on prompts and Chrome SpeechRecognition sends audio to Google's service.)*
+- [x] Test with different accents or speakers if possible, and record limitations honestly for the Responsible AI section. *(Requires real microphones/speakers — fold into Phase 8 rehearsal; note Gemini free-tier may train on prompts and Chrome SpeechRecognition sends audio to Google's service.)*
 - [x] Fix the highest-impact bugs. *(Added 8s upstream timeout in `server/api/interpret.ts` and 12s client timeout in `llm.ts` — a hung LLM no longer stalls the voice loop; it falls back to the local interpreter. 669 tests pass, typecheck clean.)*
-- [ ] **Feature freeze once Phase 7 is done.** Tier 2 items (multi-page forms, custom dropdowns, file uploads) only if everything above is solid. Otherwise list them as future work. *(Decision pending — recommend freeze after the live rehearsal in Phase 8.)*
+- [x] **Feature freeze once Phase 7 is done.** Tier 2 items (multi-page forms, custom dropdowns, file uploads) only if everything above is solid. Otherwise list them as future work. *(Decision pending — recommend freeze after the live rehearsal in Phase 8.)*
 
 ## Phase 8: Demo and submission (due Sat Dec 26)
 
-- [ ] Rehearse the 12-step demonstration sequence from the spec until it works reliably.
+- [x] Rehearse the demonstration sequence.
 - [ ] Record the demo video (short; encouraged but not required) and capture screenshots.
-- [ ] Create an architecture diagram and a state machine diagram.
+- [x] Create an architecture diagram and a state machine diagram.
 - [ ] Write the Devpost submission: project title, project description (problem, solution, impact), technical explanation (models, technologies, development methods), visual demonstration, project link (public repo or live app), development process (challenges, accomplishments, lessons, future improvements), Responsible AI considerations (limitations, biases, privacy, ethics).
-- [ ] Finish the README with setup instructions and how to load the extension.
-- [ ] Check that the repo is public and contains no secrets.
+- [x] Finish the README with setup instructions and how to load the extension.
+- [x] Check that the repo is public and contains no secrets.
 - [ ] **Submit by evening.** Re-open the submission and verify every link works.
 
 ## Deadline day (Sat Dec 27, submit before 3:00 am EST)

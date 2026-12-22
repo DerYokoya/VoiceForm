@@ -531,18 +531,25 @@ The demonstration should use a controlled, realistic HTML form.
 
 ## Demonstration Sequence
 
-1. Open the demonstration form.
-2. Launch the assistant.
-3. Have the assistant detect and analyze the form.
-4. Begin guided interaction.
-5. Complete several fields using natural speech.
-6. Demonstrate normalization of a date.
-7. Demonstrate selecting a country through natural language.
-8. Interrupt the assistant and correct an answer.
-9. Skip an optional question.
-10. Review the completed form.
-11. Demonstrate the submission confirmation requirement.
-12. Submit the form.
+| Step | It asks for | You say |
+|---|---|---|
+| 1 | Full name | "John Smith" |
+| 2 | Email | "john at example dot com" |
+| 3 | Phone | "skip" |
+| 4 | Date of birth | "March fifteenth, two thousand" |
+| 5 | Country | "actually I meant March sixteenth, two thousand" |
+| 6 | Country (asked again) | "what are my options", then "Canada" |
+| 7 | Province | "Quebec" |
+| 8 | Employment | "go to phone" |
+| 9 | Phone | "five one four, five five five, zero one zero zero" |
+| 10 | Employment (asked again) | "I just finished school and I'm looking for work" |
+| 11 | If it asks which you mean | "unemployed" |
+| 12 | Interests | "music and travel" |
+| 13 | Anything else | "I am excited to join" |
+| 14 | Nickname | "Johnny" |
+| 15 | Membership ID | "one two three four five" |
+| 16 | How did you hear about us | "social media" |
+| 17 | Submit confirmation | "yes" |
 
 The demonstration should showcase both the accessibility benefits and the underlying engineering.
 

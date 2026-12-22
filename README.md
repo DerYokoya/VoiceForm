@@ -31,7 +31,7 @@ Editable sources: `docs/architecture.dot` and `docs/state-machine.dot` (Graphviz
 
 ## Setup
 
-**Requirements:** Node.js 20.19+ or 22.12+, and Chrome, Edge or another Chromium browser (Firefox is supported too, see below).
+**Requirements:** [Node.js](https://nodejs.org) 24 LTS (or 22.22.2+ within 22) and Chrome, Edge or another Chromium browser. Firefox is covered under [Browser support](#browser-support).
 
 ```sh
 git clone <this-repo-url>
@@ -40,14 +40,27 @@ npm ci
 npm run build        # outputs extension/dist
 ```
 
+If you downloaded a ZIP, unzip it, open a terminal in its `extension` folder and run the last two commands.
+
+This build uses the local interpreter. To build with the AI model, see [LLM interpretation](#optional-llm-interpretation).
+
 ### Load the extension in Chrome / Edge
 
 1. Open `chrome://extensions` (Edge: `edge://extensions`).
-2. Turn on **Developer mode** (top right).
+2. Turn on **Developer mode**.
 3. Click **Load unpacked** and select the `extension/dist` folder.
-4. Optional: pin the extension from the puzzle-piece menu so the icon is always visible.
+4. Pin the extension from the puzzle-piece menu, then click its icon to open the side panel.
 
-After you change code, run `npm run build` again and press the reload icon on the extension card. `npm run dev` gives hot reload while developing.
+After changing code, run `npm run build` again, press reload on the extension card and refresh the form page.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "Could not reach the page" | Refresh the page. The extension only runs on `http://` and `https://` pages. |
+| `npm ci` fails with `EPERM` (Windows) | Stop `npm run dev`, close editors using the folder, delete `node_modules` and retry. |
+| Microphone blocked | Check `chrome://settings/content/microphone`, or type your answers. |
+| A name is misheard | Type it in the answer box. |
 
 ### Try it on the demo form
 
@@ -77,24 +90,41 @@ The demo form deliberately includes awkward cases: a field with only a placehold
 | "what are my options" | Read the choices for the current field |
 | "explain", "I don't understand" | Plain-language explanation of the field |
 | "actually I meant …" | Correct the current or most recent answer |
+| "go to email", "jump to phone" | Jump to a named field |
 | "cancel", "stop" | End the session (nothing is submitted) |
 | "yes" / "no" (at the end) | Submit / go back and review |
 
 ### Optional: LLM interpretation
 
-Without any configuration, interpretation runs locally in the extension. To add an LLM (better at loose or messy phrasing), deploy the small proxy in `server/` so the API key never ships in the extension:
+An LLM handles loose phrasing better. A small proxy in `server/` keeps the API key out of the extension. You need a Vercel account and an API key.
 
 ```sh
+npm install -g vercel
 cd server
-vercel                      # or `vercel dev` for local testing
-# In the Vercel dashboard set:
-#   LLM_API_KEY   (required)
-#   LLM_BASE_URL  (optional, default https://api.openai.com/v1; any OpenAI-compatible API)
-#   LLM_MODEL     (optional, default gpt-4o-mini)
-
-cd ../extension
-VITE_INTERPRET_ENDPOINT=https://<your-deployment>/api/interpret npm run build
+vercel login
+vercel                                   # create the project
+vercel env add LLM_API_KEY production    # paste the key when asked
+vercel --prod                            # deploy with the key
 ```
+
+`LLM_BASE_URL` (default `https://api.openai.com/v1`) and `LLM_MODEL` (default `gpt-4o-mini`) are optional. Set a spending limit with your provider, because the proxy has no authentication or rate limit.
+
+Then build with your production address. In macOS, Linux or Git Bash:
+
+```sh
+cd ../extension
+VITE_INTERPRET_ENDPOINT=https://<your-project>.vercel.app/api/interpret npm run build
+```
+
+In Windows PowerShell:
+
+```powershell
+cd ..\extension
+$env:VITE_INTERPRET_ENDPOINT="https://<your-project>.vercel.app/api/interpret"
+npm run build
+```
+
+Reload the extension afterwards. To confirm the model is in use, right-click the side panel, choose **Inspect**, open **Network**, answer a question and look for an `interpret` request with status 200.
 
 The extension sends the utterance and the form's field metadata (labels, types, options) to your proxy, which forwards only the current field plus the other fields' keys, labels and types to the model. Values the user has already entered are never sent. Responses are forced into a strict JSON schema, post-processed and re-validated locally. If the endpoint is unset, slow (12 s client / 8 s server timeouts) or returns anything malformed, the local interpreter takes over. Never commit keys; `.env*` files are git-ignored.
 
@@ -121,7 +151,7 @@ The extension sends the utterance and the form's field metadata (labels, types, 
 
 ```sh
 cd extension
-npm test            # 669 tests, no browser or microphone needed
+npm test            # 702 tests, no browser or microphone needed
 npm run typecheck
 ```
 
