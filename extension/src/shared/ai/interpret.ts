@@ -66,6 +66,8 @@ function cleanFreeText(text: string): string {
       .replace(/^(my name is|i am|i'm|its|it's|this is)\s+/i, '')
       .trim()
   }
+  // Strip trailing punctuation that should never be in names or free-text answers
+  t = t.replace(/[.,!?;:"'()<>[\]{}]+$/, '').trim()
   return t
 }
 

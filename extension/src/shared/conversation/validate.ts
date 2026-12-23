@@ -10,6 +10,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TEL_RE = /^[+()\-.\s\d]{7,20}$/
 
+/** Remove sentence punctuation added by speech recognition from free-text fields. */
+export function normalizeFreeText(value: string): string {
+  return value.trim().replace(/[.,!?;:"'()<>[\]{}]+$/, '').trim()
+}
+
 export function isRealDate(iso: string): boolean {
   const time = Date.parse(iso)
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(iso)
@@ -20,7 +25,11 @@ export function isRealDate(iso: string): boolean {
  * Semantic normalization is the AI layer's job; this only checks shape.
  */
 export function validateAnswer(field: SerializableField, raw: string): ValidationResult {
-  const value = raw.trim()
+  let value = raw.trim()
+  // Strip trailing punctuation that should never be in names or free-text answers
+  if (field.kind === 'text' || field.kind === 'textarea') {
+    value = normalizeFreeText(value)
+  }
   if (!value) return { ok: false, reason: 'empty answer' }
 
   switch (field.kind) {
@@ -68,7 +77,11 @@ export function checkAnswers(fields: readonly SerializableField[], values: ReadB
   const byKey = new Map(values.map((v) => [v.key, v.value]))
   const issues: AnswerIssue[] = []
   for (const field of fields) {
-    const raw = (byKey.get(field.key) ?? '').trim()
+    let raw = (byKey.get(field.key) ?? '').trim()
+    // Strip trailing punctuation that should never be in names or free-text answers
+    if (field.kind === 'text' || field.kind === 'textarea') {
+      raw = normalizeFreeText(raw)
+    }
     if (!raw) {
       if (field.required) {
         issues.push({ key: field.key, label: field.label, reason: 'is required but has no answer' })

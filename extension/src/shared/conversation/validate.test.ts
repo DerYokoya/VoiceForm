@@ -56,4 +56,13 @@ describe('checkAnswers (pre-submission)', () => {
     ])
     expect(issues).toEqual([])
   })
+
+  it('strips trailing punctuation from text fields', () => {
+    const issues = checkAnswers(FIELDS, [
+      { key: 'f:name', label: 'Full name', value: 'John Smith.' },
+      { key: 'f:nick', label: 'Nickname', value: 'Johnny!' },
+      { key: 'f:email', label: 'Email', value: 'j@x.io' },
+    ])
+    expect(issues).toEqual([])
+  })
 })

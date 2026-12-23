@@ -73,9 +73,13 @@ export function fillField(field: FormField, value: FillValue): FillResult {
     case 'date':
     case 'textarea': {
       if (typeof value !== 'string') return { ok: false, error: 'expected string value' }
-      setNativeValue(el, value)
+      // Strip trailing punctuation that should never be in names or free-text answers
+      const cleanValue = (field.kind === 'text' || field.kind === 'textarea')
+        ? value.replace(/[.,!?;:"'()<>[\]{}]+$/, '').trim()
+        : value
+      setNativeValue(el, cleanValue)
       const actual = readBack(el)
-      return actual === value
+      return actual === cleanValue
         ? { ok: true, actual }
         : { ok: false, actual, error: 'value read-back mismatch' }
     }

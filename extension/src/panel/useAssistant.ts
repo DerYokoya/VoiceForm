@@ -5,7 +5,7 @@ import { SpeechInput, type SttState } from '../shared/speech/stt'
 import { SpeechOutput } from '../shared/speech/tts'
 import { ConversationMachine, type Event, type State } from '../shared/conversation/machine'
 import { SessionManager } from '../shared/conversation/session'
-import { checkAnswers, validateAnswer, type ReadBackValue } from '../shared/conversation/validate'
+import { checkAnswers, normalizeFreeText, validateAnswer, type ReadBackValue } from '../shared/conversation/validate'
 import { interpretUtterance } from '../shared/ai/interpret'
 import { interpretYesNo } from '../shared/ai/commands'
 import type { Interpretation } from '../shared/ai/types'
@@ -114,10 +114,23 @@ export function useAssistant() {
       new Promise((resolve, reject) => {
         chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
           if (!tab?.id) return reject(new Error('No active tab'))
-          chrome.tabs.sendMessage(tab.id, message, (response) => {
-            if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message))
-            resolve(response as T)
-          })
+          const attempt = (remaining: number) => {
+            chrome.tabs.sendMessage(tab.id!, message, (response) => {
+              const error = chrome.runtime.lastError
+              if (error) {
+                // The side panel can open before the page's content script is ready.
+                // Retry read-only discovery once to absorb that startup race.
+                if (remaining > 0 && (message as { type?: string }).type === 'GET_FORMS') {
+                  setTimeout(() => attempt(remaining - 1), 200)
+                  return
+                }
+                reject(new Error(error.message))
+                return
+              }
+              resolve(response as T)
+            })
+          }
+          attempt(1)
         })
       }),
     [],
@@ -166,7 +179,8 @@ export function useAssistant() {
       if (pending.values?.length) return pending.values.map(labelFor).join(', ')
       return labelFor(pending.text)
     }
-    return pending.text
+    // Strip trailing punctuation from free-text answers for display
+    return pending.text.replace(/[.,!?;:"'()<>[\]{}]+$/, '').trim()
   }, [])
 
   const enter = useCallback(
@@ -352,6 +366,9 @@ export function useAssistant() {
           if (!pending) {
             go('SPEECH_ERROR')
             return
+          }
+          if (pending.field.kind === 'text' || pending.field.kind === 'textarea') {
+            pending.text = normalizeFreeText(pending.text)
           }
           const result = validateAnswer(pending.field, pending.text)
           if (!result.ok) {
@@ -755,10 +772,17 @@ export function useAssistant() {
     }
     if (wasSpeaking || hadHeldSpeech) return // that flow reopens the mic itself when it finishes
 
+    // If mic permission was previously denied, reset it to allow retry
+    if (micDenied) {
+      setMicDenied(false)
+    }
+
     // Nothing was speaking or queued: if we were waiting on the user, reopen the mic.
     const st = machineStateRef.current
-    if (st === 'LISTENING' || st === 'AWAITING_SUBMISSION_CONFIRMATION') sttRef.current?.start()
-  }, [go, push, releasePauseWaiters])
+    if (st === 'LISTENING' || st === 'AWAITING_SUBMISSION_CONFIRMATION') {
+      sttRef.current?.start()
+    }
+  }, [go, push, releasePauseWaiters, micDenied])
 
   const stopSpeaking = useCallback(() => {
     ttsRef.current?.stop()
@@ -816,7 +840,7 @@ export function useAssistant() {
         if (state === 'permission-denied') {
           setMicDenied(true)
           const msg =
-            'Microphone access was denied. Please allow microphone access for this extension and try again.'
+            'Microphone access was denied. To enable it: press Alt+F in Edge to open Settings, go to Privacy and search and services, site permissions, microphone. Find this extension and set it to Allow. Then press Resume or Mic to try again. You can also type your answers in the text box below.'
           push('assistant', msg)
           void ttsRef.current?.speak(msg)
         } else if (state === 'service-blocked' && detail) {
