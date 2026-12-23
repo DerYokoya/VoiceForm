@@ -137,29 +137,40 @@ export class SpeechInput {
    *
    * Chromium browsers don't show a microphone prompt for SpeechRecognition on
    * chrome-extension:// origins — it fails with `not-allowed` and the user must
-   * grant access manually in settings. Going through getUserMedia once surfaces
-   * the normal permission bubble; afterwards SpeechRecognition just works.
+   * grant access manually in settings. We use the content script (which runs in
+   * the page context) to request the permission, which surfaces the normal permission bubble.
    */
   start() {
     if (!this.rec || this.wantListening) return
     this.wantListening = true
     this.finalTranscript = ''
-    const getUserMedia = navigator.mediaDevices?.getUserMedia
-    if (this.micGranted || !getUserMedia) {
+    if (this.micGranted) {
       this.beginRecognition()
       return
     }
-    getUserMedia.call(navigator.mediaDevices, { audio: true }).then(
-      (stream) => {
-        stream.getTracks().forEach((t) => t.stop())
-        this.micGranted = true
-        if (this.wantListening) this.beginRecognition()
-      },
-      () => {
+    // Request microphone permission via content script (runs in page context)
+    chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+      if (!tab?.id) {
         this.wantListening = false
-        this.callbacks.onStateChange?.('permission-denied', 'Microphone access was denied.')
-      },
-    )
+        this.callbacks.onStateChange?.('permission-denied', 'No active tab found.')
+        return
+      }
+      chrome.tabs
+        .sendMessage(tab.id, { type: 'REQUEST_MIC_PERMISSION' })
+        .then((response: { success: boolean; error?: string }) => {
+          if (response.success) {
+            this.micGranted = true
+            if (this.wantListening) this.beginRecognition()
+          } else {
+            this.wantListening = false
+            this.callbacks.onStateChange?.('permission-denied', 'Microphone access was denied.')
+          }
+        })
+        .catch(() => {
+          this.wantListening = false
+          this.callbacks.onStateChange?.('permission-denied', 'Microphone access was denied.')
+        })
+    })
   }
 
   private beginRecognition() {

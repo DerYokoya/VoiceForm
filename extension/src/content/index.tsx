@@ -11,6 +11,7 @@ type Message =
   | { type: 'FILL_FIELD'; formId: string; fieldKey: string; value: FillValue }
   | { type: 'SUBMIT_FORM'; formId: string }
   | { type: 'PING' }
+  | { type: 'REQUEST_MIC_PERMISSION' }
 
 function currentValue(field: FormField): string {
   const el = field.element
@@ -83,6 +84,17 @@ chrome.runtime.onMessage.addListener((message: Message, _sender, sendResponse) =
         else formEl.requestSubmit()
         sendResponse({ ok: true })
         return true
+      }
+      case 'REQUEST_MIC_PERMISSION': {
+        // Content scripts run in the page context, so they can request mic access normally
+        navigator.mediaDevices
+          .getUserMedia({ audio: true })
+          .then((stream) => {
+            stream.getTracks().forEach((track) => track.stop())
+            sendResponse({ success: true })
+          })
+          .catch((error) => sendResponse({ success: false, error: String(error) }))
+        return true // Keep message channel open for async response
       }
     }
   } catch (error) {

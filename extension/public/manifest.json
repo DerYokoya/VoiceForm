@@ -6,7 +6,7 @@
   "icons": {
     "128": "VoiceForm_logo.png"
   },
-  "permissions": ["sidePanel", "activeTab", "scripting", "audioCapture"],
+  "permissions": ["sidePanel", "activeTab", "scripting"],
   "host_permissions": ["http://*/*", "https://*/*"],
   "action": {
     "default_title": "Voice-First Form Assistant",
