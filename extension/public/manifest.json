@@ -19,9 +19,6 @@
     "service_worker": "src/background.ts",
     "type": "module"
   },
-  "offscreen": {
-    "document": "offscreen/index.html"
-  },
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],

@@ -37,7 +37,7 @@ export interface FirefoxOptions {
 }
 
 /** Permissions that exist only in Chromium; Firefox rejects or warns on them. */
-const CHROMIUM_ONLY_PERMISSIONS = new Set(['sidePanel'])
+const CHROMIUM_ONLY_PERMISSIONS = new Set(['sidePanel', 'offscreen'])
 
 export function toFirefoxManifest(src: ChromiumManifest, opts: FirefoxOptions): Record<string, unknown> {
   const { side_panel, background, permissions, ...rest } = src
