@@ -38,7 +38,7 @@ async function setupOffscreenDocument(): Promise<void> {
   }
 
   await chrome.offscreen.createDocument({
-    url: 'src/offscreen/index.html',
+    url: 'offscreen/index.html',
     reasons: ['USER_MEDIA'],
     justification: 'Request microphone permission for speech recognition',
   })

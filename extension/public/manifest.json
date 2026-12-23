@@ -20,7 +20,7 @@
     "type": "module"
   },
   "offscreen": {
-    "document": "src/offscreen/index.html"
+    "document": "offscreen/index.html"
   },
   "content_scripts": [
     {
