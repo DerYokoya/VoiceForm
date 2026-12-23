@@ -6,7 +6,7 @@
   "icons": {
     "128": "VoiceForm_logo.png"
   },
-  "permissions": ["sidePanel", "activeTab", "scripting"],
+  "permissions": ["sidePanel", "activeTab", "scripting", "offscreen"],
   "host_permissions": ["http://*/*", "https://*/*"],
   "action": {
     "default_title": "Voice-First Form Assistant",
@@ -18,6 +18,9 @@
   "background": {
     "service_worker": "src/background.ts",
     "type": "module"
+  },
+  "offscreen": {
+    "document": "src/offscreen/index.html"
   },
   "content_scripts": [
     {

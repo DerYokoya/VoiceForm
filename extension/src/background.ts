@@ -22,5 +22,38 @@ if (sidePanel?.setPanelBehavior) {
   })
 }
 
+// Offscreen document management for microphone permission
+let offscreenDocumentCreated = false
+
+async function setupOffscreenDocument(): Promise<void> {
+  if (offscreenDocumentCreated) return
+
+  const existingContexts = await chrome.runtime.getContexts({
+    contextTypes: ['OFFSCREEN_DOCUMENT'],
+  })
+
+  if (existingContexts.length > 0) {
+    offscreenDocumentCreated = true
+    return
+  }
+
+  await chrome.offscreen.createDocument({
+    url: 'src/offscreen/index.html',
+    reasons: ['USER_MEDIA'],
+    justification: 'Request microphone permission for speech recognition',
+  })
+  offscreenDocumentCreated = true
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === 'REQUEST_MIC_PERMISSION') {
+    setupOffscreenDocument()
+      .then(() => chrome.runtime.sendMessage({ type: 'REQUEST_MIC_PERMISSION' }))
+      .then((response) => sendResponse(response))
+      .catch((error) => sendResponse({ success: false, error: String(error) }))
+    return true // Keep message channel open for async response
+  }
+})
+
 // Marks this file as a module (so tests can import it); it exports nothing.
 export {}
