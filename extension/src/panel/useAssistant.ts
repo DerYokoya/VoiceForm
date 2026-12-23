@@ -163,12 +163,7 @@ export function useAssistant() {
 
   const announceText = useCallback((field: SerializableField) => {
     const req = field.required ? ' (required)' : ''
-    const opts =
-      field.options.length > 8
-        ? ` There are ${field.options.length} options. Say "what are my options" to hear them.`
-        : field.options.length > 1
-          ? ` Options: ${field.options.map((o) => o.label).join(', ')}.`
-          : ''
+    const opts = field.options.length > 0 ? ' Say "what are my options" to hear the choices.' : ''
     return `Next question: ${field.label}${req}.${opts} Your answer?`
   }, [])
 
