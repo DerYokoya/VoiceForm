@@ -71,6 +71,7 @@ export class SpeechInput {
   private callbacks: SttCallbacks
   private finalTranscript = ''
   private wantListening = false
+  private micGranted = false
 
   constructor(callbacks: SttCallbacks = {}) {
     this.callbacks = callbacks
@@ -131,13 +132,39 @@ export class SpeechInput {
     return this.rec ? (this.rec as unknown as { __state?: SttState }).__state ?? 'idle' : 'unsupported'
   }
 
-  /** Begin listening. Safe to call again; restarts recognition. */
+  /**
+   * Begin listening. Safe to call again; restarts recognition.
+   *
+   * Chromium browsers don't show a microphone prompt for SpeechRecognition on
+   * chrome-extension:// origins — it fails with `not-allowed` and the user must
+   * grant access manually in settings. Going through getUserMedia once surfaces
+   * the normal permission bubble; afterwards SpeechRecognition just works.
+   */
   start() {
     if (!this.rec || this.wantListening) return
     this.wantListening = true
     this.finalTranscript = ''
+    const getUserMedia = navigator.mediaDevices?.getUserMedia
+    if (this.micGranted || !getUserMedia) {
+      this.beginRecognition()
+      return
+    }
+    getUserMedia.call(navigator.mediaDevices, { audio: true }).then(
+      (stream) => {
+        stream.getTracks().forEach((t) => t.stop())
+        this.micGranted = true
+        if (this.wantListening) this.beginRecognition()
+      },
+      () => {
+        this.wantListening = false
+        this.callbacks.onStateChange?.('permission-denied', 'Microphone access was denied.')
+      },
+    )
+  }
+
+  private beginRecognition() {
     try {
-      this.rec.start()
+      this.rec?.start()
     } catch {
       // Already started — ignore.
     }
