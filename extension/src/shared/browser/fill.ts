@@ -51,6 +51,14 @@ function readBack(el: Element): string {
   return ''
 }
 
+function samePhoneNumber(actual: string, expected: string): boolean {
+  const canonical = (value: string) => {
+    const digits = value.replace(/\D/g, '')
+    return `${value.trim().startsWith('+') ? '+' : ''}${digits}`
+  }
+  return canonical(actual) === canonical(expected)
+}
+
 function clickIfNeeded(el: HTMLInputElement, shouldBeChecked: boolean): FillResult {
   if (el.checked !== shouldBeChecked) el.click()
   return el.checked === shouldBeChecked
@@ -79,7 +87,8 @@ export function fillField(field: FormField, value: FillValue): FillResult {
         : value
       setNativeValue(el, cleanValue)
       const actual = readBack(el)
-      return actual === cleanValue
+      const matches = field.kind === 'tel' ? samePhoneNumber(actual, cleanValue) : actual === cleanValue
+      return matches
         ? { ok: true, actual }
         : { ok: false, actual, error: 'value read-back mismatch' }
     }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAssistant, type AssistantPhase } from './useAssistant'
 
 const PHASE_LABEL: Record<AssistantPhase, string> = {
@@ -67,11 +67,16 @@ function TypedAnswer({ onSubmit, disabled }: { onSubmit: (text: string) => void;
 
 export default function App() {
   const a = useAssistant()
+  const conversationRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const conversation = conversationRef.current
+    if (conversation) conversation.scrollTop = conversation.scrollHeight
+  }, [a.chat.length])
   const busy = a.phase === 'detecting' || a.phase === 'announcing' || a.phase === 'working'
   const active = a.phase !== 'idle' && a.phase !== 'cancelled' && a.phase !== 'completed' && a.phase !== 'error'
 
   return (
-    <main className="flex min-h-screen flex-col bg-gray-50 text-gray-900">
+    <main className="flex h-screen flex-col overflow-hidden bg-gray-50 text-gray-900">
       <header className="border-b border-gray-200 bg-white px-4 py-3">
         <h1 className="text-base font-semibold">Voice-First Form Assistant</h1>
         <p className="text-xs text-gray-500">
@@ -136,7 +141,7 @@ export default function App() {
       )}
 
       {/* Conversation log */}
-      <div role="log" aria-live="polite" aria-label="Conversation" className="flex-1 space-y-2 overflow-y-auto px-4 py-3">
+      <div ref={conversationRef} role="log" aria-live="polite" aria-label="Conversation" className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3">
         {a.chat.length === 0 && (
           <p className="text-sm text-gray-500">
             Press Start, then allow microphone access. The assistant will read each question aloud and fill in your
