@@ -539,7 +539,7 @@ export function useAssistant() {
           pendingAnswerRef.current = null
           lastPendingRef.current = null
           setProgress({ done: 0, total: 0 })
-          const msg = 'Something went wrong. You can press Start to try again.'
+          const msg = 'Something went wrong. You can press Start or refresh the page to try again.'
           push('assistant', msg)
           await speak(msg)
           return

@@ -164,12 +164,10 @@ export default function App() {
 
       {/* Controls */}
       <footer className="border-t border-gray-200 bg-white px-4 py-3">
-        {(!a.speechSupported || a.sttState === 'service-blocked') && (
-          <TypedAnswer onSubmit={a.submitText} disabled={!active || a.paused} />
-        )}
+        <TypedAnswer onSubmit={a.submitText} disabled={!active || a.paused} />
         {a.micDenied && (
           <p role="alert" className="mb-2 text-sm text-red-700">
-            Microphone permission denied. Check your browser's site settings for this extension.
+            Microphone permission denied. Go to Edge → Settings → Cookies and site permissions → Microphone, find this extension, and set it to Allow.
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
