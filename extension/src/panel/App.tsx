@@ -255,7 +255,7 @@ export default function App() {
           <span className="text-xs text-gray-500">Answers already typed into the page are not removed.</span>
         </div>
         <p className="mt-2 text-xs text-gray-500">
-          Tip: while the assistant is speaking, pressing Mic interrupts it and starts listening.
+          Voice controls: say “Start assistant”, “Mic”, “Pause”, “Resume”, “Stop speech” or “Cancel”. The microphone stays on while this panel is open.
         </p>
       </footer>
     </main>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { SpeechOutput, type TtsState } from './tts'
+import { prepareSpeech, SpeechOutput, type TtsState } from './tts'
 
 /** Fake speechSynthesis that, like real browsers, reports events only when the test says so. */
 class FakeUtterance {
@@ -61,6 +61,13 @@ function voice(name: string, lang: string, defaultVoice = false): SpeechSynthesi
 }
 
 describe('SpeechOutput', () => {
+  it('adjusts the pronoun only in the hear-about phrase', () => {
+    expect(prepareSpeech('How did you hear about us?')).toBe('How did you hear about uhs?')
+    expect(prepareSpeech('Country: US')).toBe('Country: US')
+    void new SpeechOutput().speak('How did you hear about us?')
+    expect(synth.spoken[0].text).toBe('How did you hear about uhs?')
+  })
+
   it('prefers a natural or neural English voice over a standard US English voice', () => {
     const standardVoice = voice('English (United States)', 'en-US')
     const naturalVoice = voice('Microsoft Aria Online (Natural)', 'en-US')

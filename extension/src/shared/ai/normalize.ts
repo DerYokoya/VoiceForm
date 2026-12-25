@@ -234,7 +234,7 @@ export function normalizeSpokenEmail(text: string): string | null {
 
 /** Spoken phone: keep digits and a leading +, drop everything else. */
 export function normalizeSpokenPhone(text: string): string | null {
-  const tokens = text.toLowerCase().replace(/[()+\-.]/g, ' ').split(/\s+/).filter(Boolean)
+  const tokens = text.toLowerCase().replace(/\b(?:dot|period|dash|hyphen|comma)\b|[()+\-.,;:!?]/g, ' ').split(/\s+/).filter(Boolean)
   let out = ''
   let sawDigit = false
   for (const tok of tokens) {

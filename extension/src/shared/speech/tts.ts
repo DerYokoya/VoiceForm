@@ -10,6 +10,11 @@ export interface TtsCallbacks {
 }
 
 const MAX_CHUNK = 200
+
+/** Keep the pronoun from being read as the country abbreviation by some voices. */
+export function prepareSpeech(text: string): string {
+  return text.replace(/\bhear about us\b/gi, 'hear about uhs')
+}
 const HIGH_QUALITY_VOICE_HINTS = [
   'neural',
   'natural',
@@ -99,7 +104,7 @@ export class SpeechOutput {
   speak(text: string): Promise<void> {
     this.stop()
     this.pickVoice()
-    const chunks = chunkText(text)
+    const chunks = chunkText(prepareSpeech(text))
     if (chunks.length === 0) return Promise.resolve()
 
     const generation = ++this.generation

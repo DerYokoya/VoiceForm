@@ -58,6 +58,8 @@ interface SpeechRecognitionLike {
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike
 
 export interface SttCallbacks {
+  /** Called before the mic is opened, so another recogniser can release it. */
+  onBeforeStart?: () => void
   onStateChange?: (state: SttState, detail?: string) => void
   /** Called with accumulated final transcript when recognition ends a phrase. */
   onTranscript?: (text: string) => void
@@ -142,6 +144,7 @@ export class SpeechInput {
    */
   start() {
     if (!this.rec || this.wantListening) return
+    this.callbacks.onBeforeStart?.()
     this.wantListening = true
     this.finalTranscript = ''
     if (this.micGranted) {

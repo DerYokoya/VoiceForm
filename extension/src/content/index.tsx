@@ -81,7 +81,9 @@ chrome.runtime.onMessage.addListener((message: Message, _sender, sendResponse) =
         )
         if (button) button.click()
         else formEl.requestSubmit()
-        sendResponse({ ok: true })
+        // The demo explicitly acknowledges capture. Other pages may submit
+        // asynchronously or navigate, so a click alone cannot confirm success.
+        sendResponse({ ok: true, confirmed: formEl.dataset.submissionConfirmed === 'true' })
         return true
       }
     }

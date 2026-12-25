@@ -65,10 +65,12 @@ const fakes = vi.hoisted(() => {
 
   class FakeStt {
     static last: FakeStt
+    static all: FakeStt[] = []
     starts = 0
     aborts = 0
     constructor(public cb: SttCb) {
       FakeStt.last = this
+      FakeStt.all.push(this)
     }
     start() {
       this.starts++
@@ -756,5 +758,14 @@ describe('phase 7: conversational edges', () => {
     await flush()
     expect(hook.result.current.machineState).toBe('LISTENING')
     expect(stt().starts).toBeGreaterThan(0)
+  })
+})
+
+describe('voice controls', () => {
+  it('"start assistant" heard while idle starts a session', () => {
+    const { result } = renderHook(() => useAssistant())
+    const controls = fakes.FakeStt.all.at(-2)!
+    act(() => controls.cb.onTranscript?.('Start assistant.'))
+    expect(result.current.phase).not.toBe('idle')
   })
 })

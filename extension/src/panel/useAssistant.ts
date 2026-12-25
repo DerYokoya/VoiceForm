@@ -1,3 +1,5 @@
+import { applySpelling } from './spelling'
+import { matchVoiceControl, type VoiceControl } from './voiceControls'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SerializableField, SerializableForm } from '../shared/browser/forms'
 import type { FillResult, FillValue } from '../shared/browser/fill'
@@ -73,6 +75,7 @@ export function useAssistant() {
   const [ttsPaused, setTtsPaused] = useState(false)
   const [rate, setRate] = useState(1)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
+  const submissionConfirmedRef = useRef(false)
   const [micDenied, setMicDenied] = useState(false)
   const [interim, setInterim] = useState('')
   const [paused, setPaused] = useState(false)
@@ -83,6 +86,10 @@ export function useAssistant() {
   const sttRef = useRef<SpeechInput | null>(null)
   const ttsRef = useRef<SpeechOutput | null>(null)
   const runIdRef = useRef(0)
+  /** Second recogniser that waits for button names while the answer mic is closed. */
+  const controlSttRef = useRef<SpeechInput | null>(null)
+  const answerMicBusyRef = useRef(false)
+  const voiceControlRef = useRef<(command: VoiceControl) => void>(() => {})
   const machineStateRef = useRef<State>('IDLE')
 
   const phase = phaseFor(machineState)
@@ -508,12 +515,15 @@ export function useAssistant() {
         case 'SUBMITTING': {
           const s = sessionRef.current
           try {
-            const res = await send<{ ok: boolean; error?: string }>({
+            const res = await send<{ ok: boolean; confirmed?: boolean; error?: string }>({
               type: 'SUBMIT_FORM',
               formId: s.formId,
             })
             if (!alive(runId)) return
-            if (res.ok) go('SUBMIT_OK')
+            if (res.ok) {
+              submissionConfirmedRef.current = res.confirmed === true
+              go('SUBMIT_OK')
+            }
             else {
               push('system', `Submit failed: ${res.error ?? 'unknown'}`)
               go('SUBMIT_FAIL')
@@ -532,7 +542,9 @@ export function useAssistant() {
           pendingAnswerRef.current = null
           lastPendingRef.current = null
           setProgress({ done: 0, total: 0 })
-          const msg = 'The form was submitted. Thank you! You can close this panel or start a new session.'
+          const msg = submissionConfirmedRef.current
+            ? 'The form was submitted. Thank you! You can close this panel or start a new session.'
+            : 'Submission was requested. Please check the page for confirmation.'
           push('assistant', msg)
           await speak(msg)
           return
@@ -570,6 +582,7 @@ export function useAssistant() {
     runIdRef.current++
     releasePauseWaiters(false)
     sttRef.current?.abort()
+    answerMicBusyRef.current = false
     ttsRef.current?.stop()
     setTtsSpeaking(false)
     setTtsPaused(false)
@@ -695,6 +708,12 @@ export function useAssistant() {
     async (text: string) => {
       // Paused: the mic is off, but drop anything that was already in flight.
       if (sessionRef.current.isPaused) return
+      const control = matchVoiceControl(text)
+      if (control) {
+        voiceControlRef.current(control)
+        return
+      }
+      text = applySpelling(text)
       push('user', text)
       const state = machineStateRef.current
 
@@ -738,6 +757,7 @@ export function useAssistant() {
     if (!sessionRef.current.pause()) return
     setPaused(true)
     sttRef.current?.abort() // discard any half-heard answer
+    answerMicBusyRef.current = false
     setInterim('')
     ttsRef.current?.pause()
     setTtsPaused(ttsRef.current?.isSpeaking ?? false)
@@ -828,8 +848,27 @@ export function useAssistant() {
   )
 
   useEffect(() => {
+    let controlsBlocked = false
+    const controls = new SpeechInput({
+      onStateChange: (state) => {
+        if (state === 'permission-denied' || state === 'service-blocked') controlsBlocked = true
+      },
+      onTranscript: (text) => {
+        const control = matchVoiceControl(text)
+        if (control) voiceControlRef.current(control)
+      },
+    })
+    const controlTimer = setInterval(() => {
+      if (!controlsBlocked && !answerMicBusyRef.current) controls.start()
+    }, 500)
+    controlSttRef.current = controls
     const stt = new SpeechInput({
+      onBeforeStart: () => {
+        answerMicBusyRef.current = true
+        controlSttRef.current?.abort()
+      },
       onStateChange: (state, detail) => {
+        if (state !== 'listening' && state !== 'processing') answerMicBusyRef.current = false
         setSttState(state)
         setInterim('')
         if (state === 'permission-denied') {
@@ -870,6 +909,8 @@ export function useAssistant() {
       runIdRef.current++
       pauseWaitersRef.current.forEach((release) => release(false))
       pauseWaitersRef.current = []
+      clearInterval(controlTimer)
+      controls.dispose()
       stt.dispose()
       tts.stop()
       session.clear()
@@ -878,6 +919,22 @@ export function useAssistant() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  voiceControlRef.current = (command) => {
+    const state = machineStateRef.current
+    const ended = ['IDLE', 'COMPLETED', 'CANCELLED', 'ERROR'].includes(state)
+    if (command === 'start') {
+      if (ended) start()
+    } else if (command === 'stop_speech') stopSpeaking()
+    else if (command === 'pause') pause()
+    else if (command === 'resume') resume()
+    else if (command === 'cancel') cancel()
+    else if (command === 'mic_off') sttRef.current?.stop()
+    else if (command === 'mic' && !sessionRef.current.isPaused) {
+      if (state === 'ANNOUNCING_FIELD') toggleListen()
+      else if (state === 'LISTENING' || state === 'AWAITING_SUBMISSION_CONFIRMATION') sttRef.current?.start()
+    }
+  }
 
   const session = sessionRef.current
   const currentField = session.isActive ? session.nextField() : null
