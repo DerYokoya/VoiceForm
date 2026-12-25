@@ -7,7 +7,7 @@ console.log('[vffa] content script loaded')
 
 type Message =
   | { type: 'GET_FORMS' }
-  | { type: 'GET_VALUES' }
+  | { type: 'GET_VALUES'; formId?: string }
   | { type: 'FILL_FIELD'; formId: string; fieldKey: string; value: FillValue }
   | { type: 'SUBMIT_FORM'; formId: string }
   | { type: 'PING' }
@@ -48,7 +48,7 @@ chrome.runtime.onMessage.addListener((message: Message, _sender, sendResponse) =
       }
       case 'GET_VALUES': {
         // Re-detect so `element` refs are fresh, then read current DOM values.
-        const values = detectForms(document).flatMap((form) =>
+        const values = detectForms(document).filter((form) => !message.formId || form.id === message.formId).flatMap((form) =>
           form.fields.map((f) => ({ key: f.key, label: f.label, value: currentValue(f) })),
         )
         sendResponse(values)

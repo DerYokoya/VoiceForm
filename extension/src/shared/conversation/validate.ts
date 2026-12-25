@@ -68,6 +68,17 @@ export interface ReadBackValue {
   value: string
 }
 
+/** Resume only fields with a nonempty, valid value already on the page. */
+export function existingValidKeys(fields: readonly SerializableField[], values: ReadBackValue[]): string[] {
+  const byKey = new Map(values.map((value) => [value.key, value]))
+  return fields.filter((field) => {
+    const value = byKey.get(field.key)
+    if (!value || !value.value.trim()) return false
+    if ((field.kind === 'text' || field.kind === 'textarea') && !normalizeFreeText(value.value)) return false
+    return checkAnswers([field], [value]).length === 0
+  }).map((field) => field.key)
+}
+
 /**
  * Pre-submission check (spec §6): re-validate every read-back DOM value
  * against its field. Required fields must be non-empty; non-empty values must

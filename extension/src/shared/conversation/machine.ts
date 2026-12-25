@@ -101,11 +101,13 @@ const TABLE: Partial<Record<State, Partial<Record<Event, State | typeof RESUME>>
   },
   ANALYZING_FORM: {
     ANALYSIS_DONE: 'ANNOUNCING_FIELD',
+    ALL_FIELDS_DONE: 'REVIEWING_FORM',
     CANCEL: 'CANCELLED',
     SPEECH_ERROR: 'ERROR',
   },
   ANNOUNCING_FIELD: {
     SPEECH_DONE: 'LISTENING',
+    ALL_FIELDS_DONE: 'REVIEWING_FORM',
     // Barge-in: user starts talking while assistant speaks.
     USER_INTERRUPT: 'LISTENING',
     CANCEL: 'CANCELLED',

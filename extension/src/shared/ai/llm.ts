@@ -37,3 +37,8 @@ export function clientFromEnv(): LlmClient | null {
   const endpoint = (import.meta.env as Record<string, string | undefined>).VITE_INTERPRET_ENDPOINT
   return endpoint ? createHttpClient(endpoint) : null
 }
+
+/** Whether this build has an endpoint configured, before any request succeeds. */
+export function isLlmConfigured(): boolean {
+  return !import.meta.env.VITEST && Boolean(import.meta.env.VITE_INTERPRET_ENDPOINT)
+}

@@ -89,8 +89,7 @@ Rules:
 - For "explain" or confused users, write a one-sentence plain-language explanation of the field in "explanation".
 - Respond ONLY with JSON matching the schema.`
 
-// Named export = Vercel Web API (fetch) signature. A default export returning
-// Response is ignored by @vercel/node and hangs the request.
+// The standalone Vercel web handler below dispatches POST requests here.
 export async function POST(req: Request): Promise<Response> {
   const apiKey = process.env.LLM_API_KEY
   if (!apiKey) {
@@ -157,4 +156,14 @@ export async function POST(req: Request): Promise<Response> {
   } catch (e) {
     return Response.json({ error: `Interpretation failed: ${String(e)}` }, { status: 500 })
   }
+}
+
+// Vercel's standalone Web Standard entry point. GET provides a route check
+// without making a model request.
+export default {
+  async fetch(req: Request): Promise<Response> {
+    if (req.method === 'GET') return Response.json({ ok: true, route: 'interpret' })
+    if (req.method === 'POST') return POST(req)
+    return Response.json({ error: 'Method not allowed' }, { status: 405, headers: { Allow: 'GET, POST' } })
+  },
 }

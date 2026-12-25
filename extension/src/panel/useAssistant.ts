@@ -1,4 +1,5 @@
 import { ListeningCue } from '../shared/speech/listeningCue'
+import { microphoneGuidance } from '../shared/speech/microphoneGuidance'
 import { applySpelling } from './spelling'
 import { matchVoiceControl, type VoiceControl } from './voiceControls'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -8,10 +9,11 @@ import { SpeechInput, type SttState } from '../shared/speech/stt'
 import { SpeechOutput } from '../shared/speech/tts'
 import { ConversationMachine, type Event, type State } from '../shared/conversation/machine'
 import { SessionManager } from '../shared/conversation/session'
-import { checkAnswers, normalizeFreeText, validateAnswer, type ReadBackValue } from '../shared/conversation/validate'
+import { checkAnswers, existingValidKeys, normalizeFreeText, validateAnswer, type ReadBackValue } from '../shared/conversation/validate'
 import { interpretUtterance } from '../shared/ai/interpret'
 import { interpretYesNo } from '../shared/ai/commands'
-import type { Interpretation } from '../shared/ai/types'
+import type { Interpretation, InterpretationSource } from '../shared/ai/types'
+import { isLlmConfigured } from '../shared/ai/llm'
 
 export type AssistantPhase =
   | 'idle'
@@ -76,6 +78,9 @@ export function useAssistant() {
   const [ttsPaused, setTtsPaused] = useState(false)
   const [rate, setRate] = useState(1)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
+  const [interpretationMode, setInterpretationMode] = useState<InterpretationSource | 'ready'>(
+    () => isLlmConfigured() ? 'ready' : 'local',
+  )
   const submissionConfirmedRef = useRef(false)
   const cueRef = useRef(new ListeningCue())
   const cuePendingRef = useRef(false)
@@ -211,9 +216,14 @@ export function useAssistant() {
               go('NO_FORM')
               return
             }
-            sessionRef.current.start(form)
+            const values = await send<ReadBackValue[]>({ type: 'GET_VALUES', formId: form.id })
+            if (!alive(runId)) return
+            if (!Array.isArray(values)) throw new Error('Could not read existing form values')
+            const existing = existingValidKeys(form.fields, values)
+            sessionRef.current.start(form, existing)
             setProgress(sessionRef.current.progress)
             push('system', `Found form "${form.id}" with ${form.fields.length} fields.`)
+            if (existing.length) push('system', `Kept ${existing.length} already filled field${existing.length === 1 ? '' : 's'}.`)
             go('FORM_FOUND')
           } catch (e) {
             if (!alive(runId)) return
@@ -224,7 +234,7 @@ export function useAssistant() {
         }
 
         case 'ANALYZING_FORM': {
-          go('ANALYSIS_DONE')
+          go(nextField() ? 'ANALYSIS_DONE' : 'ALL_FIELDS_DONE')
           return
         }
 
@@ -291,6 +301,7 @@ export function useAssistant() {
           const session = sessionRef.current
           const interp = await interpretUtterance(pending.text, pending.field, {
             fields: [...session.fields],
+            onSource: (source) => { if (alive(runId)) setInterpretationMode(source) },
           })
           if (!alive(runId)) return
 
@@ -312,6 +323,7 @@ export function useAssistant() {
             if (prev) {
               const reinterp = await interpretUtterance(pending.text, prev, {
                 fields: [...session.fields],
+                onSource: (source) => { if (alive(runId)) setInterpretationMode(source) },
               })
               if (!alive(runId)) return
               if (usable(reinterp)) {
@@ -625,6 +637,7 @@ export function useAssistant() {
    * session, the pending answers and the conversation log, and return to IDLE.
    */
   const clearSession = useCallback(() => {
+    setInterpretationMode(isLlmConfigured() ? 'ready' : 'local')
     haltActivity()
     sessionRef.current.clear()
     dropPendingAnswers()
@@ -893,8 +906,7 @@ export function useAssistant() {
         setInterim('')
         if (state === 'permission-denied') {
           setMicDenied(true)
-          const msg =
-            'Microphone access was denied. To enable it: press Alt+F in Edge to open Settings, go to Privacy and search and services, site permissions, microphone. Find this extension and set it to Allow. Then press Resume or Mic to try again. You can also type your answers in the text box below.'
+          const msg = microphoneGuidance(navigator.userAgent)
           push('assistant', msg)
           void ttsRef.current?.speak(msg)
         } else if (state === 'service-blocked' && detail) {
@@ -964,6 +976,7 @@ export function useAssistant() {
   const hasSessionData = chat.length > 0 || session.hasData
 
   return {
+    interpretationMode,
     phase,
     machineState,
     chat,

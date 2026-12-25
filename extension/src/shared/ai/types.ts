@@ -59,7 +59,11 @@ export interface InterpretRequest {
 /** Anything that can turn a request into a raw Interpretation (LLM or test fake). */
 export type LlmClient = (req: InterpretRequest) => Promise<Partial<Interpretation>>
 
+export type InterpretationSource = 'llm' | 'local' | 'fallback'
+
 export interface InterpretOptions {
+  /** Reports the interpreter used for an answer. Local commands do not change the mode. */
+  onSource?: (source: InterpretationSource) => void
   /** All fields of the form, for multi-field extraction. Defaults to [field]. */
   fields?: SerializableField[]
   /** Override the configured client; pass null to force the local interpreter. */

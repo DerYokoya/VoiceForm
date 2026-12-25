@@ -124,7 +124,7 @@ $env:VITE_INTERPRET_ENDPOINT="https://<your-project>.vercel.app/api/interpret"
 npm run build
 ```
 
-Reload the extension afterwards. To confirm the model is in use, right-click the side panel, choose **Inspect**, open **Network**, answer a question and look for an `interpret` request with status 200.
+Reload the extension afterwards. The header badge shows **LLM configured · awaiting response** until an answer is processed successfully by the model, then **LLM active**. **Local fallback** means the last model request failed. **Local mode** means no endpoint was configured. Voice commands are handled locally and leave the badge unchanged.
 
 The extension sends the utterance and the form's field metadata (labels, types, options) to your proxy, which forwards only the current field plus the other fields' keys, labels and types to the model. Values the user has already entered are never sent. Responses are forced into a strict JSON schema, post-processed and re-validated locally. If the endpoint is unset, slow (12 s client / 8 s server timeouts) or returns anything malformed, the local interpreter takes over. Never commit keys; `.env*` files are git-ignored.
 

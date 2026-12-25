@@ -336,11 +336,14 @@ export async function interpretUtterance(
   if (client) {
     try {
       const raw = await client(req)
-      return postProcess(raw, field, fields)
+      const result = postProcess(raw, field, fields)
+      opts.onSource?.('llm')
+      return result
     } catch (e) {
       console.warn('[vffa] LLM interpretation failed, using local interpreter:', e)
+      opts.onSource?.('fallback')
     }
-  }
+  } else opts.onSource?.('local')
   return interpretLocally(utterance, field, fields)
 }
 

@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAssistant, type AssistantPhase } from './useAssistant'
 
+const MODE_LABEL = {
+  ready: 'LLM configured · awaiting response',
+  llm: 'LLM active',
+  local: 'Local mode',
+  fallback: 'Local fallback',
+} as const
+
 const PHASE_LABEL: Record<AssistantPhase, string> = {
   idle: 'Ready',
   detecting: 'Looking for a form…',
@@ -79,6 +86,15 @@ export default function App() {
     <main className="flex h-screen flex-col overflow-hidden bg-gray-50 text-gray-900">
       <header className="border-b border-gray-200 bg-white px-4 py-3">
         <h1 className="text-base font-semibold">Voice-First Form Assistant</h1>
+        <span
+          role="status"
+          className={`my-1 inline-block rounded-full px-2 py-1 text-xs font-medium ${
+            a.interpretationMode === 'llm' ? 'bg-green-100 text-green-800' :
+            a.interpretationMode === 'fallback' ? 'bg-amber-100 text-amber-900' : 'bg-gray-100 text-gray-700'
+          }`}
+        >
+          {MODE_LABEL[a.interpretationMode]}
+        </span>
         {new URLSearchParams(window.location.search).has('targetTabId') && (
           <p className="text-xs text-gray-600">Connected to the Safari tab where you opened this window. Keep that tab open.</p>
         )}

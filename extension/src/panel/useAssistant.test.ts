@@ -110,6 +110,7 @@ const bridge = {
   fills: [] as { fieldKey: string; value: unknown }[],
   /** Values returned by GET_VALUES (the "DOM" read-back at review time). */
   values: [] as { key: string; label: string; value: string }[],
+  initialValues: [] as { key: string; label: string; value: string }[],
 }
 
 beforeEach(() => {
@@ -118,17 +119,18 @@ beforeEach(() => {
   bridge.forms = undefined
   bridge.fills = []
   bridge.values = []
+  bridge.initialValues = []
   ;(globalThis as unknown as { chrome: unknown }).chrome = {
     runtime: {},
     tabs: {
       query: (_q: unknown, cb: (tabs: { id: number }[]) => void) => cb([{ id: 1 }]),
-      sendMessage: (_id: number, msg: { type: string; fieldKey?: string; value?: unknown }, cb: (r: unknown) => void) => {
+      sendMessage: (_id: number, msg: { type: string; formId?: string; fieldKey?: string; value?: unknown }, cb: (r: unknown) => void) => {
         void (async () => {
           switch (msg.type) {
             case 'GET_FORMS':
               return cb(bridge.forms ? bridge.forms() : [FORM])
             case 'GET_VALUES':
-              return cb(bridge.values)
+              return cb(msg.formId ? bridge.initialValues : bridge.values)
             case 'FILL_FIELD':
               bridge.fills.push({ fieldKey: msg.fieldKey ?? '', value: msg.value })
               return cb(await bridge.fill({ fieldKey: msg.fieldKey ?? '', value: msg.value }))
@@ -191,6 +193,47 @@ async function startListening() {
 }
 
 describe('start', () => {
+  it('goes straight to review when every field already has a valid value', async () => {
+    bridge.initialValues = [
+      { key: 'name', label: 'Full name', value: 'Jane Doe' },
+      { key: 'nick', label: 'Nickname', value: 'Jay' },
+      { key: 'email', label: 'Email', value: 'jane@example.com' },
+    ]
+    bridge.values = bridge.initialValues
+    const hook = renderHook(() => useAssistant())
+    await act(async () => hook.result.current.start())
+    await flush()
+    expect(hook.result.current.machineState).toBe('REVIEWING_FORM')
+    expect(bridge.fills).toHaveLength(0)
+  })
+
+  it('starts at the first unfilled or invalid field and preserves later valid values', async () => {
+    bridge.initialValues = [
+      { key: 'name', label: 'Full name', value: 'Jane Doe' },
+      { key: 'nick', label: 'Nickname', value: '' },
+      { key: 'email', label: 'Email', value: 'jane@example.com' },
+    ]
+    const { result } = await startListening()
+    expect(result.current.currentField?.key).toBe('nick')
+    expect(result.current.progress).toEqual({ done: 2, total: 3 })
+  })
+
+  it('re-reads the page after cancellation and restart', async () => {
+    const { result } = await startListening()
+    await act(async () => result.current.cancel())
+    await flush()
+    bridge.initialValues = [{ key: 'name', label: 'Full name', value: 'Jane Doe' }]
+    await act(async () => result.current.start())
+    await flush()
+    expect(result.current.currentField?.key).toBe('nick')
+  })
+
+  it('asks again for an invalid existing value', async () => {
+    bridge.initialValues = [{ key: 'email', label: 'Email', value: 'invalid' }, { key: 'name', label: 'Full name', value: 'Jane Doe' }, { key: 'nick', label: 'Nickname', value: 'Jay' }]
+    const { result } = await startListening()
+    expect(result.current.currentField?.key).toBe('email')
+  })
+
   it('plays one cue when the answer mic actually starts listening', async () => {
     fakes.cue.play.mockClear()
     await startListening()

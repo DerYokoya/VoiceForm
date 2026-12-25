@@ -63,10 +63,12 @@ export class SessionManager {
   }
 
   /** Begin a session for a detected form. Replaces any session already in progress. */
-  start(form: SerializableForm): void {
+  start(form: SerializableForm, existingKeys: readonly string[] = []): void {
     this.wipe()
     this._form = form
     this._fields = form.fields
+    const keys = new Set(form.fields.map((field) => field.key))
+    this.filled = new Set(existingKeys.filter((key) => keys.has(key)))
     this._status = 'active'
   }
 
