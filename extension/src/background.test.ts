@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** Loads background.ts fresh against whichever browser APIs the test installs. */
 async function load() {
+  const chrome = g.chrome as { runtime?: unknown }
+  chrome.runtime ??= { onMessage: { addListener: vi.fn() }, getURL: (path: string) => `safari-extension://test/${path}` }
   vi.resetModules()
   await import('./background')
 }
@@ -19,6 +21,19 @@ afterEach(() => {
 })
 
 describe('background (toolbar icon opens the UI)', () => {
+  it('opens a persistent assistant window bound to the Safari form tab', async () => {
+    const create = vi.fn(() => Promise.resolve())
+    const addListener = vi.fn()
+    g.chrome = { action: { onClicked: { addListener } }, windows: { create } }
+    await load()
+    const onClick = addListener.mock.calls[0][0] as (tab: { id: number }) => void
+    onClick({ id: 42 })
+    expect(create).toHaveBeenCalledWith({
+      url: 'safari-extension://test/src/panel/index.html?targetTabId=42',
+      type: 'popup', width: 440, height: 760,
+    })
+  })
+
   it('Chromium: opens the side panel when the action is clicked', async () => {
     const setPanelBehavior = vi.fn(() => Promise.resolve())
     const addListener = vi.fn()

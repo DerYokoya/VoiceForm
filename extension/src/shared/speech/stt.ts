@@ -67,6 +67,29 @@ export interface SttCallbacks {
   onInterim?: (text: string) => void
 }
 
+// Share the permission prompt between the answer and voice-control recognisers.
+let directMicPermission: Promise<boolean> | null = null
+function requestDirectMicrophone(): Promise<boolean> {
+  if (!directMicPermission) {
+    directMicPermission = (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        stream.getTracks().forEach((track) => track.stop())
+        return true
+      } catch { return false }
+    })()
+    void directMicPermission.then((granted) => {
+      if (!granted) directMicPermission = null // allow a later retry
+    })
+  }
+  return directMicPermission
+}
+
+function usesOffscreenPermission(): boolean {
+  return typeof chrome !== 'undefined' &&
+    chrome.runtime?.getManifest?.().permissions?.includes('offscreen') === true
+}
+
 export class SpeechInput {
   readonly supported: boolean
   private rec: SpeechRecognitionLike | null = null
@@ -134,6 +157,11 @@ export class SpeechInput {
     return this.rec ? (this.rec as unknown as { __state?: SttState }).__state ?? 'idle' : 'unsupported'
   }
 
+  /** Request permission from the assistant's Start gesture where possible. */
+  primeMicrophone() {
+    if (this.supported && !usesOffscreenPermission()) void requestDirectMicrophone()
+  }
+
   /**
    * Begin listening. Safe to call again; restarts recognition.
    *
@@ -151,11 +179,13 @@ export class SpeechInput {
       this.beginRecognition()
       return
     }
-    // Request microphone permission via offscreen document
-    chrome.runtime
-      .sendMessage({ type: 'REQUEST_MIC_PERMISSION' })
-      .then((response: { success: boolean; error?: string }) => {
-        if (response.success) {
+    const permission = usesOffscreenPermission()
+      ? chrome.runtime.sendMessage({ type: 'REQUEST_MIC_PERMISSION' }).then((response: { success: boolean }) => response.success)
+      : requestDirectMicrophone()
+    permission
+      .then((granted) => {
+        if (!this.wantListening) return
+        if (granted) {
           this.micGranted = true
           if (this.wantListening) this.beginRecognition()
         } else {

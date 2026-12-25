@@ -54,9 +54,21 @@ beforeEach(() => {
   states = []
   transcripts = []
   install('unprefixed')
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }) },
+  })
 })
 
-afterEach(() => install('none'))
+afterEach(() => {
+  install('none')
+  Reflect.deleteProperty(navigator, 'mediaDevices')
+})
+
+async function startMic(stt: SpeechInput) {
+  stt.start()
+  await vi.waitFor(() => expect(FakeRecognition.last.starts).toBeGreaterThan(0))
+}
 
 describe('browser support detection', () => {
   it('uses the unprefixed SpeechRecognition (Firefox 160+, current Chromium)', () => {
@@ -90,16 +102,16 @@ describe('browser support detection', () => {
 })
 
 describe('listening cycle', () => {
-  it('delivers the final transcript when recognition ends', () => {
+  it('delivers the final transcript when recognition ends', async () => {
     const stt = make()
-    stt.start()
+    await startMic(stt)
     FakeRecognition.last.hear('hello there')
     expect(transcripts).toEqual(['hello there'])
   })
 
-  it('can listen again for the next question after a phrase ends on its own', () => {
+  it('can listen again for the next question after a phrase ends on its own', async () => {
     const stt = make()
-    stt.start()
+    await startMic(stt)
     FakeRecognition.last.hear('first answer')
 
     stt.start() // next question
@@ -108,27 +120,27 @@ describe('listening cycle', () => {
     expect(transcripts).toEqual(['first answer', 'second answer'])
   })
 
-  it('can listen again after a no-speech timeout', () => {
+  it('can listen again after a no-speech timeout', async () => {
     const stt = make()
-    stt.start()
+    await startMic(stt)
     FakeRecognition.last.onerror?.({ error: 'no-speech' })
     FakeRecognition.last.onend?.()
     stt.start()
     expect(FakeRecognition.last.starts).toBe(2)
   })
 
-  it('abort() discards a pending transcript', () => {
+  it('abort() discards a pending transcript', async () => {
     const stt = make()
-    stt.start()
+    await startMic(stt)
     FakeRecognition.last.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: 'partial' }], { isFinal: true })] })
     stt.abort()
     FakeRecognition.last.onend?.()
     expect(transcripts).toEqual([])
   })
 
-  it('ignores a second start() while already listening', () => {
+  it('ignores a second start() while already listening', async () => {
     const stt = make()
-    stt.start()
+    await startMic(stt)
     stt.start()
     expect(FakeRecognition.last.starts).toBe(1)
   })

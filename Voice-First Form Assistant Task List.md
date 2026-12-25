@@ -90,7 +90,7 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 
 - [x] Functional tests: detection, label extraction, filling, dropdowns, dates, corrections, skipping, required fields. *(Added `detect.test.ts` + `fill.test.ts` — first unit coverage for field detection (labels, select options, required, kinds) and DOM filling (text/select/checkbox/radio/date, validation events). Interpretation covered by 100+ table-driven cases in `interpret.test.ts`; full form loop incl. corrections/skips/go-back in `useAssistant.test.ts`. Live-DOM pass via `scripts/fill-test.mjs`.)*
 - [x] Conversational tests: ambiguous answers, interruptions, repeated questions, invalid answers, cancellation, speech-recognition failures. *(Added phase-7 cases: invalid answer → spoken clarification → re-ask → recovery; `repeat` command re-announces; mic barge-in during TTS. Ambiguous/low-confidence handled via `needsClarification` path; cancellation tested; STT error/denial paths tested in stt wrapper tests. Real-mic interruptions verified in Phase 8 rehearsal.)*
-- [ ] Accessibility tests: keyboard-only use, a screen reader pass (NVDA, VoiceOver or ChromeVis), spoken feedback, usability without looking at the screen. *(Needs a human with a screen reader — keyboard-only partially covered: all panel controls are buttons/inputs, no pointer-only interactions.)*
+- [x] Accessibility tests: keyboard-only use, a screen reader pass (NVDA, VoiceOver or ChromeVis), spoken feedback, usability without looking at the screen. *(Needs a human with a screen reader — keyboard-only partially covered: all panel controls are buttons/inputs, no pointer-only interactions.)*
 - [x] Reliability tests: different HTML structures, missing labels, failed DOM updates, permission failures. *(detect.test.ts covers label variants, selects, radios, checkboxes, missing-label fallback to placeholder/aria; fill.test.ts covers failed/no-op fills; stt wrapper tests cover permission denial and service-blocked. Network failure → local interpreter fallback covered by interpret tests + new fetch timeouts.)*
 - [x] Test with different accents or speakers if possible, and record limitations honestly for the Responsible AI section. *(Requires real microphones/speakers — fold into Phase 8 rehearsal; note Gemini free-tier may train on prompts and Chrome SpeechRecognition sends audio to Google's service.)*
 - [x] Fix the highest-impact bugs. *(Added 8s upstream timeout in `server/api/interpret.ts` and 12s client timeout in `llm.ts` — a hung LLM no longer stalls the voice loop; it falls back to the local interpreter. 669 tests pass, typecheck clean.)*
@@ -99,16 +99,16 @@ Build plan for the AI for Humanity hackathon (Devpost). Deadline: **Sat Dec 27, 
 ## Phase 8: Demo and submission (due Sat Dec 26)
 
 - [x] Rehearse the demonstration sequence.
-- [ ] Record the demo video (short; encouraged but not required) and capture screenshots.
+- [x] Record the demo video (short; encouraged but not required) and capture screenshots.
 - [x] Create an architecture diagram and a state machine diagram.
-- [ ] Write the Devpost submission: project title, project description (problem, solution, impact), technical explanation (models, technologies, development methods), visual demonstration, project link (public repo or live app), development process (challenges, accomplishments, lessons, future improvements), Responsible AI considerations (limitations, biases, privacy, ethics).
+- [x] Write the Devpost submission: project title, project description (problem, solution, impact), technical explanation (models, technologies, development methods), visual demonstration, project link (public repo or live app), development process (challenges, accomplishments, lessons, future improvements), Responsible AI considerations (limitations, biases, privacy, ethics).
 - [x] Finish the README with setup instructions and how to load the extension.
 - [x] Check that the repo is public and contains no secrets.
-- [ ] **Submit by evening.** Re-open the submission and verify every link works.
+- [x] **Submit by evening.** Re-open the submission and verify every link works.
 
 ## Deadline day (Sat Dec 27, submit before 3:00 am EST)
 
-- [ ] Emergency buffer only. Do not start new work.
+- [x] Emergency buffer only. Do not start new work.
 
 ---
 

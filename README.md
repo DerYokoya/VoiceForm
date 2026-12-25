@@ -135,7 +135,7 @@ The extension sends the utterance and the form's field metadata (labels, types, 
 | Chrome, Edge, other Chromium | `npm run build` → `dist/` | side panel | yes | yes |
 | Firefox 140+ (desktop) | `npm run build:firefox` → `dist-firefox/` | sidebar | Firefox 160+ (on-device); typed answers before that | yes |
 | Firefox for Android | not supported (no sidebars) | – | – | – |
-| Safari | not supported yet | – | – | – |
+| Safari (macOS, experimental) | `npm run build:safari` → `dist-safari/` | separate assistant window | Web Speech API where available; typed fallback | Web Speech API; Mac verification pending |
 
 `npm run build:all` builds both. The extension is built once; for Firefox only the manifest is rewritten (`build/firefoxManifest.ts`): `sidePanel` → `sidebar_action`, `service_worker` → `background.scripts`, plus the Gecko id and minimum version.
 
@@ -145,7 +145,7 @@ The extension sends the utterance and the form's field metadata (labels, types, 
 
 **Before publishing to AMO:** set `VFFA_GECKO_ID` to an extension id you own (the default is a placeholder). `npm run lint:firefox` runs Mozilla's linter; `npm run package:firefox` makes the upload zip.
 
-**Safari** has no side panel or sidebar API, and a popup closes when it loses focus, which would end a voice session. It needs a different UI surface plus conversion with Xcode's `safari-web-extension-converter`. Not attempted.
+**Safari for Mac:** The assistant opens in a separate window connected to the original form tab. Build with `npm run build:safari` and package with Xcode's `safari-web-extension-packager`. See [Safari Mac setup and testing](docs/safari-mac.md). The build passes locally, but speech input and output still need verification in Safari on a Mac. Safari for iOS is not supported yet.
 
 ## Tests
 

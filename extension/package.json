@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:firefox": "vite build --mode firefox",
+    "build:safari": "vite build --mode safari",
     "build:all": "npm run build && npm run build:firefox",
     "lint:firefox": "web-ext lint --source-dir dist-firefox",
     "start:firefox": "web-ext run --source-dir dist-firefox",

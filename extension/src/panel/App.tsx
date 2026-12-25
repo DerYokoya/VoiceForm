@@ -79,6 +79,9 @@ export default function App() {
     <main className="flex h-screen flex-col overflow-hidden bg-gray-50 text-gray-900">
       <header className="border-b border-gray-200 bg-white px-4 py-3">
         <h1 className="text-base font-semibold">Voice-First Form Assistant</h1>
+        {new URLSearchParams(window.location.search).has('targetTabId') && (
+          <p className="text-xs text-gray-600">Connected to the Safari tab where you opened this window. Keep that tab open.</p>
+        )}
         <p className="text-xs text-gray-500">
           Your voice is transcribed by your browser and answers may be sent to an AI service to interpret them.
           Nothing is stored. Session data is erased when you finish or cancel.

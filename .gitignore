@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-firefox/
+dist-safari/
 web-ext-artifacts/
 .vercel/
 .env

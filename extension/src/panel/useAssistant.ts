@@ -92,6 +92,7 @@ export function useAssistant() {
   /** Second recogniser that waits for button names while the answer mic is closed. */
   const controlSttRef = useRef<SpeechInput | null>(null)
   const answerMicBusyRef = useRef(false)
+  const safariControlsEnabledRef = useRef(false)
   const voiceControlRef = useRef<(command: VoiceControl) => void>(() => {})
   const machineStateRef = useRef<State>('IDLE')
 
@@ -122,10 +123,10 @@ export function useAssistant() {
   const send = useCallback(
     <T,>(message: object): Promise<T> =>
       new Promise((resolve, reject) => {
-        chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
-          if (!tab?.id) return reject(new Error('No active tab'))
+        const sendToTab = (tabId: number | undefined) => {
+          if (tabId == null) return reject(new Error('No form tab'))
           const attempt = (remaining: number) => {
-            chrome.tabs.sendMessage(tab.id!, message, (response) => {
+            chrome.tabs.sendMessage(tabId, message, (response) => {
               const error = chrome.runtime.lastError
               if (error) {
                 // The side panel can open before the page's content script is ready.
@@ -141,7 +142,10 @@ export function useAssistant() {
             })
           }
           attempt(1)
-        })
+        }
+        const target = new URLSearchParams(window.location.search).get('targetTabId')
+        if (target !== null && /^\d+$/.test(target)) sendToTab(Number(target))
+        else chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => sendToTab(tab?.id))
       }),
     [],
   )
@@ -752,6 +756,8 @@ export function useAssistant() {
   /** Start a new session. Anything left over from a previous run is discarded first. */
   const start = useCallback(() => {
     cueRef.current.prime()
+    safariControlsEnabledRef.current = true
+    sttRef.current?.primeMicrophone?.()
     clearSession()
     go('START')
   }, [clearSession, go])
@@ -866,7 +872,8 @@ export function useAssistant() {
       },
     })
     const controlTimer = setInterval(() => {
-      if (!controlsBlocked && !answerMicBusyRef.current) controls.start()
+      const separateWindow = new URLSearchParams(window.location.search).has('targetTabId')
+      if ((!separateWindow || safariControlsEnabledRef.current) && !controlsBlocked && !answerMicBusyRef.current) controls.start()
     }, 500)
     controlSttRef.current = controls
     const stt = new SpeechInput({

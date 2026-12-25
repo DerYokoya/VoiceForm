@@ -20,6 +20,18 @@ if (sidePanel?.setPanelBehavior) {
   chrome.action.onClicked.addListener(() => {
     void firefoxSidebar.toggle()
   })
+} else if (chrome.action?.onClicked) {
+  // Safari has no Chrome side panel or Firefox sidebar. Keep the form visible
+  // alongside a persistent assistant window and remember the originating tab.
+  chrome.action.onClicked.addListener((tab) => {
+    if (tab.id == null) return
+    const url = `${chrome.runtime.getURL('src/panel/index.html')}?targetTabId=${tab.id}`
+    const openTab = () => chrome.tabs.create({ url })
+    const opening = chrome.windows?.create
+      ? chrome.windows.create({ url, type: 'popup', width: 440, height: 760 }).catch(openTab)
+      : openTab()
+    void opening.catch((error) => console.error(error))
+  })
 }
 
 // Offscreen document management for microphone permission
