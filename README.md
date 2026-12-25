@@ -43,6 +43,19 @@ Editable sources: `docs/architecture.dot` and `docs/state-machine.dot` (Graphviz
 
 ## Setup
 
+### Download the Chromium extension
+
+Get `VoiceForm-Chrome-v0.0.1.zip` from [GitHub Releases](https://github.com/DerYokoya/VoiceForm/releases/latest). Extract the ZIP into a folder you can keep on your computer, then follow the steps below.
+
+1. Open `chrome://extensions` (Edge: `edge://extensions`).
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
+4. Pin Voice-First Form Assistant from the extensions menu and open its side panel.
+
+The release build is configured for the hosted LLM endpoint and falls back to local interpretation if it is unavailable. Microphone access depends on browser support and permissions.
+
+### Build from source
+
 **Requirements:** [Node.js](https://nodejs.org) 24 LTS (or 22.22.2+ within 22) and Chrome, Edge or another Chromium browser. Firefox is covered under [Browser support](#browser-support).
 
 ```sh

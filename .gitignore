@@ -3,6 +3,7 @@ dist/
 dist-firefox/
 dist-safari/
 web-ext-artifacts/
+release-artifacts/
 .vercel/
 .env
 .env.*
