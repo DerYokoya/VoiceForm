@@ -6,7 +6,19 @@ Built for people with visual and motor disabilities, for the **AI for Humanity**
 
 > "Canada" instead of scrolling a 200-item dropdown. "December eighteenth, two thousand six" instead of fighting a date picker. "dory at example dot com" instead of typing an email.
 
-<!-- Add before submitting: demo video link, 2-3 screenshots or a GIF of the demo form being completed. -->
+## Demo screenshots
+
+### Guided form completion
+
+The side panel shows the current question and microphone status alongside the form.
+
+![Demo form with the assistant listening for the full name](docs/screenshots/form-listening.png)
+
+### Submission confirmation
+
+After review and explicit confirmation, the demo form displays a success message and scrolls to it. The assistant shows the submission feedback and LLM status in the side panel.
+
+![Submitted demo form with a success message and assistant feedback](docs/screenshots/form-submitted.png)
 
 ## What it does
 
