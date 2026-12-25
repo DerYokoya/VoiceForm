@@ -82,11 +82,13 @@ const fakes = vi.hoisted(() => {
     dispose() {}
   }
 
-  return { FakeTts, FakeStt }
+  const cue = { prime: vi.fn(), play: vi.fn(), dispose: vi.fn() }
+  return { FakeTts, FakeStt, cue }
 })
 
 vi.mock('../shared/speech/tts', () => ({ SpeechOutput: fakes.FakeTts }))
 vi.mock('../shared/speech/stt', () => ({ SpeechInput: fakes.FakeStt }))
+vi.mock('../shared/speech/listeningCue', () => ({ ListeningCue: class { prime = fakes.cue.prime; play = fakes.cue.play; dispose = fakes.cue.dispose } }))
 
 import { useAssistant } from './useAssistant'
 
@@ -189,6 +191,17 @@ async function startListening() {
 }
 
 describe('start', () => {
+  it('plays one cue when the answer mic actually starts listening', async () => {
+    fakes.cue.play.mockClear()
+    await startListening()
+    expect(fakes.cue.play).not.toHaveBeenCalled()
+    await act(async () => {
+      stt().cb.onStateChange?.('listening')
+      stt().cb.onStateChange?.('listening') // recognition restart
+    })
+    expect(fakes.cue.play).toHaveBeenCalledTimes(1)
+  })
+
   it('detects the form, announces the first field, then listens', async () => {
     const { result } = await startListening()
     expect(result.current.currentField?.key).toBe('name')

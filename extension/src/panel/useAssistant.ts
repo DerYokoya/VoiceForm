@@ -1,3 +1,4 @@
+import { ListeningCue } from '../shared/speech/listeningCue'
 import { applySpelling } from './spelling'
 import { matchVoiceControl, type VoiceControl } from './voiceControls'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -76,6 +77,8 @@ export function useAssistant() {
   const [rate, setRate] = useState(1)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const submissionConfirmedRef = useRef(false)
+  const cueRef = useRef(new ListeningCue())
+  const cuePendingRef = useRef(false)
   const [micDenied, setMicDenied] = useState(false)
   const [interim, setInterim] = useState('')
   const [paused, setPaused] = useState(false)
@@ -264,6 +267,7 @@ export function useAssistant() {
           push('assistant', msg)
           await speak(msg)
           if (!alive(runId)) return
+          cuePendingRef.current = true
           go('SPEECH_DONE')
           return
         }
@@ -508,6 +512,7 @@ export function useAssistant() {
           push('assistant', msg)
           await speak(msg)
           if (!alive(runId)) return
+          cuePendingRef.current = true
           sttRef.current?.start()
           return
         }
@@ -579,6 +584,7 @@ export function useAssistant() {
 
   /** Stop all speech I/O and invalidate any in-flight async work from the current run. */
   const haltActivity = useCallback(() => {
+    cuePendingRef.current = false
     runIdRef.current++
     releasePauseWaiters(false)
     sttRef.current?.abort()
@@ -745,6 +751,7 @@ export function useAssistant() {
 
   /** Start a new session. Anything left over from a previous run is discarded first. */
   const start = useCallback(() => {
+    cueRef.current.prime()
     clearSession()
     go('START')
   }, [clearSession, go])
@@ -868,6 +875,12 @@ export function useAssistant() {
         controlSttRef.current?.abort()
       },
       onStateChange: (state, detail) => {
+        if (state === 'listening' && cuePendingRef.current) {
+          cuePendingRef.current = false
+          cueRef.current.play()
+        } else if (state === 'permission-denied' || state === 'service-blocked' || state === 'error') {
+          cuePendingRef.current = false
+        }
         if (state !== 'listening' && state !== 'processing') answerMicBusyRef.current = false
         setSttState(state)
         setInterim('')
@@ -910,6 +923,8 @@ export function useAssistant() {
       pauseWaitersRef.current.forEach((release) => release(false))
       pauseWaitersRef.current = []
       clearInterval(controlTimer)
+      cuePendingRef.current = false
+      cueRef.current.dispose()
       controls.dispose()
       stt.dispose()
       tts.stop()
