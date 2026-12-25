@@ -59,7 +59,7 @@ The release build is configured for the hosted LLM endpoint and falls back to lo
 **Requirements:** [Node.js](https://nodejs.org) 24 LTS (or 22.22.2+ within 22) and Chrome, Edge or another Chromium browser. Firefox is covered under [Browser support](#browser-support).
 
 ```sh
-git clone <this-repo-url>
+git clone https://github.com/DerYokoya/VoiceForm.git
 cd VoiceForm/extension
 npm ci
 npm run build        # outputs extension/dist
@@ -138,18 +138,18 @@ Then build with your production address. In macOS, Linux or Git Bash:
 
 ```sh
 cd ../extension
-VITE_INTERPRET_ENDPOINT=https://<your-project>.vercel.app/api/interpret npm run build
+VITE_INTERPRET_ENDPOINT=https://voice-form-assistant-ashy.vercel.app/api/interpret npm run build
 ```
 
 In Windows PowerShell:
 
 ```powershell
 cd ..\extension
-$env:VITE_INTERPRET_ENDPOINT="https://<your-project>.vercel.app/api/interpret"
+$env:VITE_INTERPRET_ENDPOINT="https://voice-form-assistant-ashy.vercel.app/api/interpret"
 npm run build
 ```
 
-Reload the extension afterwards. The header badge shows **LLM configured · awaiting response** until an answer is processed successfully by the model, then **LLM active**. **Local fallback** means the last model request failed. **Local mode** means no endpoint was configured. Voice commands are handled locally and leave the badge unchanged.
+If you host your own proxy, replace the URL with its `/api/interpret` endpoint. Reload the extension afterwards. The header badge shows **LLM configured · awaiting response** until an answer is processed successfully by the model, then **LLM active**. **Local fallback** means the last model request failed. **Local mode** means no endpoint was configured. Voice commands are handled locally and leave the badge unchanged.
 
 The extension sends the utterance and the form's field metadata (labels, types, options) to your proxy, which forwards only the current field plus the other fields' keys, labels and types to the model. Values the user has already entered are never sent. Responses are forced into a strict JSON schema, post-processed and re-validated locally. If the endpoint is unset, slow (12 s client / 8 s server timeouts) or returns anything malformed, the local interpreter takes over. Never commit keys; `.env*` files are git-ignored.
 

@@ -511,51 +511,7 @@ Implement only after the core experience is reliable.
 
 ---
 
-# 11. Demonstration Strategy
-
-The demonstration should use a controlled, realistic HTML form.
-
-## Proposed Demonstration Form
-
-| Field | Type |
-|---|---|
-| Full name | Text |
-| Email address | Email |
-| Phone number | Telephone |
-| Date of birth | Date |
-| Country | Dropdown |
-| Province | Dropdown |
-| Employment status | Radio buttons |
-| Interests | Checkboxes |
-| Additional information | Text area |
-
-## Demonstration Sequence
-
-| Step | It asks for | You say |
-|---|---|---|
-| 1 | Full name | "John Smith" |
-| 2 | Email | "john at example dot com" |
-| 3 | Phone | "skip" |
-| 4 | Date of birth | "March fifteenth, two thousand" |
-| 5 | Country | "actually I meant March sixteenth, two thousand" |
-| 6 | Country (asked again) | "what are my options", then "Canada" |
-| 7 | Province | "Quebec" |
-| 8 | Employment | "go to phone" |
-| 9 | Phone | "five one four, five five five, zero one zero zero" |
-| 10 | Employment (asked again) | "I just finished school and I'm looking for work" |
-| 11 | If it asks which you mean | "unemployed" |
-| 12 | Interests | "music and travel" |
-| 13 | Anything else | "I am excited to join" |
-| 14 | Nickname | "Johnny" |
-| 15 | Membership ID | "one two three four five" |
-| 16 | How did you hear about us | "social media" |
-| 17 | Submit confirmation | "yes" |
-
-The demonstration should showcase both the accessibility benefits and the underlying engineering.
-
----
-
-# 12. Responsible AI
+# 11. Responsible AI
 
 The project must explicitly address responsible AI considerations.
 
@@ -585,7 +541,7 @@ The application should avoid collecting passwords, protect API credentials and p
 
 ---
 
-# 13. Testing Strategy
+# 12. Testing Strategy
 
 Testing should cover both individual components and complete user interactions.
 
@@ -631,7 +587,7 @@ Testing should cover both individual components and complete user interactions.
 
 ---
 
-# 14. Success Criteria
+# 13. Success Criteria
 
 The initial implementation will be considered successful when:
 
@@ -648,7 +604,7 @@ The primary measure of success is not the number of supported features, but whet
 
 ---
 
-# 15. Development Philosophy
+# 14. Development Philosophy
 
 The project should prioritize:
 
